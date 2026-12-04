@@ -1,12 +1,11 @@
 /**
  * Catalog maintenance.
  *
- *   bun tools/catalog.ts check [file…] [--base <git-ref>]   validate translations (default: both catalogs)
- *   bun tools/catalog.ts coverage [--report out.md]          untranslated source strings
- *   bun tools/catalog.ts slice --count N --out <dir>         split untranslated strings for translators
- *   bun tools/catalog.ts merge <file…>                       add `{ en: ko }` maps to catalog/ko.json
- *   bun tools/catalog.ts merge-tern <file…>                  add `{ id: ko }` maps to tern-plugin/ko.json
- *   bun tools/catalog.ts bump                                raise catalog revisions
+ *   bun scripts/catalog.ts check [file…] [--base <git-ref>]   validate translations (default: catalog/ko.json)
+ *   bun scripts/catalog.ts coverage [--report out.md]          untranslated source strings
+ *   bun scripts/catalog.ts slice --count N --out <dir>         split untranslated strings for translators
+ *   bun scripts/catalog.ts merge <file…>                       add `{ en: ko }` maps to catalog/ko.json
+ *   bun scripts/catalog.ts bump                                raise the catalog revision
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -15,8 +14,6 @@ import type { SourceFile } from "./extract-omp.ts";
 const ROOT = path.join(import.meta.dir, "..");
 const OMP_CATALOG = path.join(ROOT, "catalog", "ko.json");
 const OMP_SOURCE = path.join(ROOT, "catalog", "source.json");
-const TERN_CATALOG = path.join(ROOT, "tern-plugin", "ko.json");
-const TERN_SOURCE = path.join(ROOT, "tern-plugin", "source.json");
 const GLOSSARY = path.join(ROOT, "catalog", "glossary.json");
 /** Extracted strings reviewed and left out: not shown to users, or English on purpose. */
 const SKIP = path.join(ROOT, "catalog", "skip.json");
@@ -43,17 +40,6 @@ function writeOmpCatalog(catalog: OmpCatalog): void {
 		templates: sortRecord(catalog.templates),
 		values: sortRecord(catalog.values ?? {}),
 	});
-}
-
-interface TernCatalog {
-	version: 1;
-	revision: number;
-	actions: Record<string, string>;
-}
-
-interface TernSource {
-	version: 1;
-	actions: { id: string; label: string }[];
 }
 
 interface Glossary {
@@ -98,11 +84,15 @@ export function displayWidth(text: string): number {
 	return width;
 }
 
+/** Inline code: one backtick each side. A ``` fence named in a sentence opens no span. */
+const CODE_SPAN = /(?<!`)`[^`]+`(?!`)/g;
+
 /** Tokens that must survive translation verbatim: code spans, commands, flags, variables, paths, URLs, keys. */
 function verbatimTokens(en: string): string[] {
 	const tokens = new Set<string>();
-	for (const match of en.matchAll(/`[^`]+`/g)) tokens.add(match[0]);
-	const outsideCode = en.replace(/`[^`]+`/g, " ");
+	for (const match of en.matchAll(CODE_SPAN)) tokens.add(match[0]);
+	if (en.includes("```")) tokens.add("```");
+	const outsideCode = en.replace(CODE_SPAN, " ");
 	const patterns = [
 		/(?<![\w/])\/[a-z][\w-]*(?:\s+[a-z][\w-]*)?/g, // slash commands (the command word only is checked below)
 		/(?<=^|[\s("'[])--?[a-z][\w-]*/g, // flags, after a space or an opening bracket ("{0}-level" is not one)
@@ -150,7 +140,7 @@ export function checkEntry(en: string, ko: string, glossary: Glossary): Finding[
 	}
 	// Glossary terms count in prose only: not inside code spans, commands, flags or setting keys.
 	const prose = en
-		.replace(/`[^`]+`/g, " ")
+		.replace(CODE_SPAN, " ")
 		.replace(/(?<![\w/])\/[a-z][\w-]*/g, " ")
 		.replace(/(?<=^|[\s("'[])--?[a-z][\w-]*/g, " ")
 		.replace(/\b[a-z][\w-]*(?:\.[A-Za-z][\w-]*)+\b/g, " ");
@@ -168,7 +158,7 @@ export function checkEntry(en: string, ko: string, glossary: Glossary): Finding[
 		add("warning", "원문은 마침표로 끝납니다");
 	if (!/[.]$/.test(en.trimEnd()) && /[^.]\.$/.test(ko.trimEnd())) add("warning", "원문에 없는 마침표");
 	// Code spans and command syntax (`completion(x...)`, `<command...>`) keep their dots.
-	const literalFree = (text: string) => text.replace(/`[^`]+`|<[^<>\s]+>|\[[^\]\s]+\]/g, " ");
+	const literalFree = (text: string) => text.replace(CODE_SPAN, " ").replace(/<[^<>\s]+>|\[[^\]\s]+\]/g, " ");
 	if (/\.\.\.|…/.test(literalFree(en)) && !ko.includes("…")) add("warning", "말줄임표(…)가 없습니다");
 	if (literalFree(ko).includes("...")) add("error", "말줄임표는 … 한 글자로 씁니다");
 
@@ -183,7 +173,6 @@ function readFlatOrCatalog(file: string): Record<string, string> {
 		const catalog = parsed as unknown as OmpCatalog;
 		return { ...catalog.strings, ...catalog.templates };
 	}
-	if (parsed.version === 1 && typeof parsed.actions === "object") return (parsed as unknown as TernCatalog).actions;
 	// A translator's output: `{ translations: { en: ko }, skip: [en] }`.
 	if (parsed.translations && typeof parsed.translations === "object") return parsed.translations as Record<string, string>;
 	const flat: Record<string, string> = {};
@@ -199,15 +188,14 @@ function gitShow(ref: string, file: string): string | undefined {
 
 function check(files: string[], base: string | undefined): number {
 	const glossary = readJson<Glossary>(GLOSSARY);
-	const targets = files.length > 0 ? files : [OMP_CATALOG, TERN_CATALOG];
+	const targets = files.length > 0 ? files : [OMP_CATALOG];
 	let errors = 0;
 	let warnings = 0;
 	for (const file of targets) {
 		const parsed = readJson<Record<string, unknown>>(file);
 		const entries = readFlatOrCatalog(file);
-		const isTern = typeof parsed.actions === "object";
 		const findings: Finding[] = [];
-		if (parsed.version === 1 && !isTern) {
+		if (parsed.version === 1) {
 			const catalog = parsed as unknown as OmpCatalog;
 			for (const key in catalog.strings)
 				if (/\{\d+\}/.test(key)) findings.push({ level: "error", en: key, ko: catalog.strings[key]!, message: "자리표시자가 있으면 templates에 둡니다" });
@@ -219,7 +207,9 @@ function check(files: string[], base: string | undefined): number {
 			}
 			for (const key in catalog.templates) {
 				const literal = key.replace(PLACEHOLDER, " ");
-				if (!/[A-Za-z]{3,}/.test(literal))
+				// A short word is specific enough when brackets pin the value: `on ({0})`, not `{0} on`.
+				const bracketed = /^[A-Za-z]{2} [([]\{\d+\}.*[)\]]$/.test(key);
+				if (!/[A-Za-z]{3,}/.test(literal) && !bracketed)
 					findings.push({ level: "error", en: key, ko: catalog.templates[key]!, message: "세 글자 이상인 영어 낱말이 없는 템플릿은 무엇에나 맞습니다" });
 			}
 		}
@@ -233,11 +223,6 @@ function check(files: string[], base: string | undefined): number {
 				const expected = (en.match(/\{\d+\}/g) ?? []).join("");
 				if (order !== expected) findings.push({ level: "error", en, ko: entries[en]!, message: "키캡 노드 줄입니다: {n}을 원문 순서대로 두십시오" });
 			}
-			if (isTern) {
-				const ko = entries[en]!;
-				if (!HANGUL.test(ko)) findings.push({ level: "error", en, ko, message: "한글이 없습니다" });
-				continue;
-			}
 			findings.push(...checkEntry(en, entries[en]!, glossary));
 		}
 		if (base && parsed.version === 1) {
@@ -247,7 +232,7 @@ function check(files: string[], base: string | undefined): number {
 				const now = parsed as { revision?: number };
 				const changed = JSON.stringify({ ...old, revision: 0 }) !== JSON.stringify({ ...parsed, revision: 0 });
 				if (changed && !((now.revision ?? 0) > (old.revision ?? 0)))
-					findings.push({ level: "error", en: "(revision)", ko: String(now.revision), message: `내용이 바뀌었으니 revision을 ${old.revision}보다 올립니다 (bun tools/catalog.ts bump)` });
+					findings.push({ level: "error", en: "(revision)", ko: String(now.revision), message: `내용이 바뀌었으니 revision을 ${old.revision}보다 올립니다 (bun scripts/catalog.ts bump)` });
 			}
 		}
 		const rel = path.relative(ROOT, file);
@@ -290,13 +275,6 @@ function coverage(report: string | undefined): void {
 	}
 	for (const [file, strings] of [...byFile].sort()) {
 		lines.push(`<details><summary>${file} (${strings.length})</summary>`, "", ...strings.map(text => `- \`${text.replaceAll("`", "'")}\``), "", "</details>");
-	}
-	if (fs.existsSync(TERN_SOURCE)) {
-		const tern = readJson<TernSource>(TERN_SOURCE);
-		const ternCatalog = readJson<TernCatalog>(TERN_CATALOG);
-		const ternMissing = tern.actions.filter(action => ternCatalog.actions[action.id] === undefined);
-		lines.push("", "## Tern 팔레트 명령", "", `번역: ${tern.actions.length - ternMissing.length} / ${tern.actions.length}`, "");
-		for (const action of ternMissing) lines.push(`- \`${action.id}\` ${action.label}`);
 	}
 	const text = `${lines.join("\n")}\n`;
 	if (report) fs.writeFileSync(report, text);
@@ -342,22 +320,11 @@ function merge(files: string[]): void {
 	console.log(`${added}개 추가, 제외 ${skip.size}개, revision ${catalog.revision}`);
 }
 
-function mergeTern(files: string[]): void {
-	const tern = readJson<TernCatalog>(TERN_CATALOG);
-	for (const file of files) Object.assign(tern.actions, readFlatOrCatalog(file));
-	tern.revision = nextRevision(tern.revision ?? 0);
-	writeJson(TERN_CATALOG, { version: 1, revision: tern.revision, actions: sortRecord(tern.actions) });
-	console.log(`Tern 명령 ${Object.keys(tern.actions).length}개, revision ${tern.revision}`);
-}
-
 function bump(): void {
 	const omp = readJson<OmpCatalog>(OMP_CATALOG);
 	omp.revision = nextRevision(omp.revision ?? 0);
 	writeOmpCatalog(omp);
-	const tern = readJson<TernCatalog>(TERN_CATALOG);
-	tern.revision = nextRevision(tern.revision ?? 0);
-	writeJson(TERN_CATALOG, { version: 1, revision: tern.revision, actions: sortRecord(tern.actions) });
-	console.log(`omp revision ${omp.revision}, Tern revision ${tern.revision}`);
+	console.log(`omp revision ${omp.revision}`);
 }
 
 if (import.meta.main) {
@@ -382,9 +349,6 @@ if (import.meta.main) {
 			break;
 		case "merge":
 			merge(rest);
-			break;
-		case "merge-tern":
-			mergeTern(rest);
 			break;
 		case "bump":
 			bump();

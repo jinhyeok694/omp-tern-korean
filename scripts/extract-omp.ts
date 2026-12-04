@@ -1,7 +1,7 @@
 /**
  * Extracts omp's user-facing strings from the TypeScript sources that the npm packages ship.
  *
- *   bun tools/extract-omp.ts [--version <x.y.z>] [--out catalog/source.json]
+ *   bun scripts/extract-omp.ts [--version <x.y.z>] [--out catalog/source.json]
  *
  * Downloads `@oh-my-pi/pi-tui` and `@oh-my-pi/pi-coding-agent` (latest unless --version), walks
  * their `src/` with the TypeScript parser, and keeps string and template literals that read as UI
@@ -169,7 +169,16 @@ const NON_UI_CALLEES: Record<string, true> = {
  * of direct UI calls count: tool schemas, telemetry and RPC docs carry `description` keys the user
  * never sees, and `omp <subcommand>` output (src/cli, src/commands) prints before extensions load.
  */
-const CODING_AGENT_UI_DIRS = ["src/modes/", "src/slash-commands/", "src/config/", "src/extensibility/custom-commands/", "src/debug/", "src/cli/git-tui"];
+const CODING_AGENT_UI_DIRS = [
+	"src/ui/",
+	"src/modes/",
+	"src/slash-commands/",
+	"src/config/",
+	"src/extensibility/custom-commands/",
+	"src/debug/",
+	"src/cli/git-tui",
+	"src/autoresearch/dashboard",
+];
 /** coding-agent directories whose strings are model-facing or print before extensions load. */
 const CODING_AGENT_NON_UI = /\/src\/(?:cli\/(?!git-tui)|commands\/|tools\/|web\/|eval\/|commit\/agentic\/|prompts\/)/;
 const DIRECT_UI_CALLEES: Record<string, true> = {
@@ -185,9 +194,21 @@ const DIRECT_UI_CALLEES: Record<string, true> = {
 	input: true,
 };
 /** Property names whose values are documentation for other programs, never shown in the TUI. */
-const NON_UI_KEYS: Record<string, true> = { acpDescription: true, doc: true, examples: true, usageText: true };
+const NON_UI_KEYS: Record<string, true> = {
+	acpDescription: true,
+	doc: true,
+	examples: true,
+	usageText: true,
+	// Machine props of JSX elements (`<row role="omp.hint" key="hint" tone="muted" />`).
+	role: true,
+	nodeKey: true,
+	tone: true,
+	icon: true,
+	href: true,
+	lang: true,
+};
 
-const SKIP_PATH = /(\.test\.ts$|\.d\.ts$|\/test\/|\/gallery-fixtures\/|\/prompts\/|\/__fixtures__\/|\/modes\/rpc\/|\/modes\/acp\/)/;
+const SKIP_PATH = /(\.test\.tsx?$|\.d\.ts$|\/test\/|\/gallery-fixtures\/|\/prompts\/|\/__fixtures__\/|\/modes\/rpc\/|\/modes\/acp\/)/;
 
 function arg(name: string): string | undefined {
 	const index = process.argv.indexOf(name);
@@ -219,7 +240,7 @@ function walk(dir: string, out: string[] = []): string[] {
 	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
 		const full = path.join(dir, entry.name);
 		if (entry.isDirectory()) walk(full, out);
-		else if (entry.name.endsWith(".ts")) out.push(full);
+		else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) out.push(full);
 	}
 	return out;
 }
@@ -231,6 +252,7 @@ function contextOf(node: ts.Node): { key?: string; callee?: string; skip?: boole
 	while (parent) {
 		if (
 			ts.isParenthesizedExpression(parent) ||
+			ts.isJsxExpression(parent) ||
 			ts.isConditionalExpression(parent) ||
 			ts.isArrayLiteralExpression(parent) ||
 			ts.isAsExpression(parent) ||
@@ -248,6 +270,8 @@ function contextOf(node: ts.Node): { key?: string; callee?: string; skip?: boole
 		break;
 	}
 	if (!parent) return {};
+	// `<text text="Edit" />`, `<button title={"Close  esc"} />`: the attribute names the prop.
+	if (ts.isJsxAttribute(parent)) return { key: parent.name.getText() };
 	if (ts.isBinaryExpression(parent)) return { skip: true }; // comparisons, `in`, assignments to keys
 	if (ts.isCaseClause(parent) || ts.isElementAccessExpression(parent)) return { skip: true };
 	if (ts.isPropertyAssignment(parent)) {
@@ -464,16 +488,72 @@ function spanPieces(call: ts.CallExpression): Piece[] {
 	return piecesOf(textArg) ?? (choicesOf(textArg) ? [{ choices: choicesOf(textArg)! }] : [{ hole: true }]);
 }
 
-/** A literal span array (`[span("Press "), span(key, "key"), span(" to begin")]`) as one line. */
+/** A span written as an object (`{ t: "to retry", s: "muted" }`) as pieces, like {@link spanPieces}. */
+function spanObjectPieces(object: ts.ObjectLiteralExpression): Piece[] | undefined {
+	let textArg: ts.Expression | undefined;
+	let styleArg: ts.Expression | undefined;
+	for (const property of object.properties) {
+		if (ts.isSpreadAssignment(property)) continue; // `{ ...look, t: "…" }`
+		if (ts.isShorthandPropertyAssignment(property)) {
+			if (property.name.text === "t") textArg = property.name;
+			else if (property.name.text === "s") styleArg = property.name;
+			continue;
+		}
+		if (!ts.isPropertyAssignment(property) || !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))) return undefined;
+		if (property.name.text === "t") textArg = property.initializer;
+		else if (property.name.text === "s") styleArg = property.initializer;
+	}
+	if (!textArg) return undefined;
+	if (styleArg) {
+		const style = choicesOf(styleArg);
+		if (style?.some(value => VERBATIM_TOKENS.test(value))) return [{ hole: true, icon: style.some(value => /\bicon\b/.test(value)) }];
+	}
+	return piecesOf(textArg) ?? (choicesOf(textArg) ? [{ choices: choicesOf(textArg)! }] : [{ hole: true }]);
+}
+
+/**
+ * A literal span array as one line: `span()` calls (`[span("Press "), span(key, "key"), span(" to begin")]`)
+ * or span objects (`[{ t: "history ·", s: "dim" }, …]`).
+ */
 function spanArrayPieces(array: ts.ArrayLiteralExpression): Piece[] | undefined {
 	if (array.elements.length < 2) return undefined;
 	const pieces: Piece[] = [];
 	for (const element of array.elements) {
 		if (ts.isSpreadElement(element)) pieces.push({ hole: true });
 		else if (calleeName(element) === "span") pieces.push(...spanPieces(element as ts.CallExpression));
-		else return undefined;
+		else if (ts.isObjectLiteralExpression(element)) {
+			const object = spanObjectPieces(element);
+			if (!object) return undefined;
+			pieces.push(...object);
+		} else return undefined;
 	}
 	return pieces.some(piece => "text" in piece && /[A-Za-z]{2}/.test(piece.text)) ? pieces : undefined;
+}
+
+type RowItem = { kind: "text"; pieces: Piece[] } | { kind: "kbd" | "edge" | "counter" };
+
+/** A row child by its node kind: a placeholder, an edge, or (for `text`) undefined, which the caller reads. */
+function rowNodeItem(kind: string | undefined): RowItem | undefined {
+	if (kind === "kbd" || kind === "chart") return { kind: "kbd" };
+	// A counter is an edge at either end of the row and a placeholder inside it.
+	if (kind === "elapsed") return { kind: "counter" };
+	if (kind === "icon" || kind === "spinner") return { kind: "edge" };
+	return undefined;
+}
+
+/** A text node's copy (a string, a template, choices or a span array) as pieces; undefined when it is something else. */
+function rowTextPieces(value: ts.Expression): Piece[] | undefined {
+	const arg = unwrap(value);
+	const pieces = ts.isArrayLiteralExpression(arg)
+		? (spanArrayPieces(arg) ??
+			(arg.elements.length === 1 && calleeName(arg.elements[0]!) === "span"
+				? spanPieces(arg.elements[0] as ts.CallExpression)
+				: arg.elements.length === 1 && ts.isObjectLiteralExpression(arg.elements[0]!)
+					? spanObjectPieces(arg.elements[0])
+					: undefined))
+		: (piecesOf(arg) ?? (choicesOf(arg) ? [{ choices: choicesOf(arg)! } as Piece] : undefined));
+	if (!pieces || pieces.some(piece => "hole" in piece && piece.icon !== undefined)) return undefined;
+	return pieces;
 }
 
 /**
@@ -481,22 +561,55 @@ function spanArrayPieces(array: ts.ArrayLiteralExpression): Piece[] | undefined 
  * `[text("Updated"), node("elapsed"), text("ago")]`) as one line, as the runtime masks it.
  */
 function rowPieces(elements: readonly ts.Expression[]): Piece[] | undefined {
-	const items: ({ kind: "text"; pieces: Piece[] } | { kind: "kbd" | "edge" | "counter" })[] = [];
+	const items: RowItem[] = [];
 	for (const element of elements) {
 		const name = ts.isSpreadElement(element) ? undefined : calleeName(element);
 		const call = element as ts.CallExpression;
 		const nodeKind = name === "node" && call.arguments[0] && ts.isStringLiteral(call.arguments[0]) ? call.arguments[0].text : name;
-		if (nodeKind === "kbd" || nodeKind === "chart") items.push({ kind: "kbd" });
-		// A counter is an edge at either end of the row and a placeholder inside it.
-		else if (nodeKind === "elapsed") items.push({ kind: "counter" });
-		else if (nodeKind === "icon" || nodeKind === "spinner") items.push({ kind: "edge" });
+		const node = rowNodeItem(nodeKind);
+		if (node) items.push(node);
 		else if (name === "text" && call.arguments[0]) {
-			const arg = unwrap(call.arguments[0]);
-			const pieces = ts.isArrayLiteralExpression(arg) ? (spanArrayPieces(arg) ?? (arg.elements.length === 1 && calleeName(arg.elements[0]!) === "span" ? spanPieces(arg.elements[0] as ts.CallExpression) : undefined)) : (piecesOf(arg) ?? (choicesOf(arg) ? [{ choices: choicesOf(arg)! } as Piece] : undefined));
-			if (!pieces || pieces.some(piece => "hole" in piece && piece.icon !== undefined)) return undefined;
+			const pieces = rowTextPieces(call.arguments[0]);
+			if (!pieces) return undefined;
 			items.push({ kind: "text", pieces });
 		} else return undefined;
 	}
+	return rowLine(items);
+}
+
+/** The value of attribute `name` of a JSX element: the string or the expression in braces. */
+function jsxAttribute(element: ts.JsxSelfClosingElement, name: string): ts.Expression | undefined {
+	for (const attribute of element.attributes.properties) {
+		if (!ts.isJsxAttribute(attribute) || attribute.name.getText() !== name || !attribute.initializer) continue;
+		if (ts.isStringLiteral(attribute.initializer)) return attribute.initializer;
+		if (ts.isJsxExpression(attribute.initializer)) return attribute.initializer.expression;
+	}
+	return undefined;
+}
+
+/** A JSX row (`<row><kbd keys={…} /><text spans={[{ t: "to retry", s: "muted" }]} /></row>`) as one line. */
+function jsxRowPieces(row: ts.JsxElement): Piece[] | undefined {
+	const items: RowItem[] = [];
+	for (const child of row.children) {
+		if (ts.isJsxText(child) && child.containsOnlyTriviaWhiteSpaces) continue;
+		if (!ts.isJsxSelfClosingElement(child)) return undefined;
+		const kind = child.tagName.getText();
+		const node = rowNodeItem(kind);
+		if (node) {
+			items.push(node);
+			continue;
+		}
+		if (kind !== "text") return undefined;
+		const value = jsxAttribute(child, "spans") ?? jsxAttribute(child, "text");
+		const pieces = value && rowTextPieces(value);
+		if (!pieces) return undefined;
+		items.push({ kind: "text", pieces });
+	}
+	return rowLine(items);
+}
+
+/** Row children as one line: keycaps and inner counters become `{n}`, icons and counters at the edges drop out. */
+function rowLine(items: RowItem[]): Piece[] | undefined {
 	while (items[0]?.kind === "edge" || items[0]?.kind === "counter") items.shift();
 	while (items.at(-1)?.kind === "edge" || items.at(-1)?.kind === "counter") items.pop();
 	const isHole = (item: (typeof items)[number]) => item.kind === "kbd" || item.kind === "counter";
@@ -537,9 +650,11 @@ export function isUiText(text: string, template: boolean, uiContext: boolean): b
 		return uiContext;
 	}
 	if (PATH_LIKE.test(core)) return false;
-	// Mostly identifiers or flags (`--model <id>`, `foo.bar baz.qux`).
-	const plain = words.filter(word => /^[A-Za-z][a-z]*[,.:;!?…)]*$/.test(word) || /^\(?[A-Za-z][a-z']+/.test(word)).length;
-	if (plain / words.length < 0.5) return false;
+	// Mostly identifiers or flags (`--model <id>`, `foo.bar baz.qux`). Punctuation a placeholder left
+	// behind (`on ({0}/{1})` → `( / )`) is neither.
+	const tokens = words.filter(word => /[A-Za-z0-9]/.test(word));
+	const plain = tokens.filter(word => /^[A-Za-z][a-z]*[,.:;!?…)]*$/.test(word) || /^\(?[A-Za-z][a-z']+/.test(word)).length;
+	if (plain / tokens.length < 0.5) return false;
 	return true;
 }
 
@@ -615,6 +730,11 @@ export async function extract(version: string, workdir: string): Promise<SourceF
 					const row = spans ? undefined : rowPieces(node.elements);
 					const pieces = spans ?? row;
 					if (pieces) addVariants(pieces, { key: spans ? "spans" : "row" }, true);
+				}
+				// A row written in JSX: `<row><kbd … /><text text="Edit" /></row>`.
+				if (ts.isJsxElement(node) && !nonUi && node.openingElement.tagName.getText() === "row") {
+					const row = jsxRowPieces(node);
+					if (row) addVariants(row, { key: "row" }, true);
 				}
 				// A row's children pushed in one call: `checked.push(text(…), elapsed(…), text(…))`.
 				if (ts.isCallExpression(node) && !nonUi && node.arguments.length >= 2 && calleeName(node) === "push") {

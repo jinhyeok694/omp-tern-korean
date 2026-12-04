@@ -9,7 +9,7 @@ afterEach(() => {
 	for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const FILES = ["plugin.toml", "window.luau", "ko-kr.css", "ko.json"];
+const FILES = ["plugin.toml", "window.luau", "locales/en.json", "locales/ko.json"];
 
 /** A fake Tern: a plugins directory, and `plugin link` writing `<id>.path` as Tern does. */
 function setup() {
@@ -18,7 +18,7 @@ function setup() {
 	const pluginsDir = path.join(root, "tern-plugins");
 	fs.mkdirSync(pluginsDir);
 	const plugin = (dir: string, body = "v1") => {
-		fs.mkdirSync(dir, { recursive: true });
+		fs.mkdirSync(path.join(dir, "locales"), { recursive: true });
 		for (const name of FILES) fs.writeFileSync(path.join(dir, name), `${name} ${body}`);
 		return dir;
 	};
@@ -46,9 +46,13 @@ describe("ensureTernPlugin", () => {
 	test("an upgrade refreshes the copy without relinking", async () => {
 		const t = setup();
 		await ensureTernPlugin(t.plugin(path.join(t.root, "pkg-0.1.0", "tern-plugin")), t.stable, t.runTern);
+		// What 0.2 copied and 0.3 no longer ships.
+		fs.writeFileSync(path.join(t.stable, "ko-kr.css"), "old labels");
+		fs.writeFileSync(path.join(t.stable, "ko.json"), "old catalog");
 		const upgraded = t.plugin(path.join(t.root, "pkg-0.2.0", "tern-plugin"), "v2");
 		expect(await ensureTernPlugin(upgraded, t.stable, t.runTern)).toEqual({ state: "present" });
-		expect(fs.readFileSync(path.join(t.stable, "ko.json"), "utf8")).toBe("ko.json v2");
+		expect(fs.readFileSync(path.join(t.stable, "locales", "ko.json"), "utf8")).toBe("locales/ko.json v2");
+		expect(fs.readdirSync(t.stable).sort()).toEqual(["locales", "plugin.toml", "window.luau"]);
 		expect(syncTernPlugin(upgraded, t.stable)).toBe(0);
 	});
 

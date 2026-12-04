@@ -24,7 +24,7 @@ jobs:
             git cat-file -e "$base^{commit}" 2>/dev/null || base=""
           fi
           if [ -n "$base" ]; then
-            bun tools/catalog.ts check --base "$base"
+            bun scripts/catalog.ts check --base "$base"
           else
-            bun tools/catalog.ts check
+            bun scripts/catalog.ts check
           fi

@@ -51,7 +51,7 @@
 		{ "en": "shortcut", "ko": "단축키" },
 		{ "en": "keyboard shortcut", "ko": "단축키" },
 		{ "en": "scrollback", "ko": "스크롤백" },
-		{ "en": "pane", "ko": "패널" },
+		{ "en": "pane", "ko": "페인", "note": "Tern의 한국어 화면이 쓰는 말입니다(팔레트의 '페인' 탭)." },
 		{ "en": "block", "ko": "블록", "match": "\\bblocks?\\b" },
 		{ "en": "multiplexer", "ko": "멀티플렉서" },
 		{ "en": "preset", "ko": "프리셋" },

@@ -1,9 +1,9 @@
 /**
  * Measures what stays English on real screens.
  *
- *   bun tools/residual.ts <frames.log…> [--out candidates.json] [--all]
+ *   bun scripts/residual.ts <frames.log…> [--out candidates.json] [--all]
  *
- * Replays TSP writes recorded with `OMP_KO_DUMP=<file>` through the translator with this repo's
+ * Replays TSP messages recorded with `OMP_KO_DUMP=<file>` through the translator with this repo's
  * catalog, and reports every UI text unit (a string, or a line drawn in pieces) whose shown text
  * still holds English words: untranslated units, and units mixing Korean with leftover English
  * (a sentence translated in fragments). Words that stay English on purpose are not counted: glossary
@@ -15,7 +15,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createCatalog, parseCatalog } from "../omp/catalog.ts";
-import { DEFAULT_APC_LIMIT, FrameTranslator, translateWrite } from "../omp/tsp.ts";
+import { FrameTranslator, translateMessage } from "../omp/tsp.ts";
 
 const ROOT = path.join(import.meta.dir, "..");
 
@@ -112,7 +112,7 @@ export function generalize(text: string): string {
 		.replace(/\u0000/g, () => `{${index++}}`);
 }
 
-export function measure(frames: string[], catalogText: string): Unit[] {
+export function measure(dumps: string[], catalogText: string): Unit[] {
 	const catalog = createCatalog(parseCatalog(catalogText), false);
 	const units = new Map<string, Unit>();
 	const glossary = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", "glossary.json"), "utf8")) as Glossary;
@@ -141,7 +141,12 @@ export function measure(frames: string[], catalogText: string): Unit[] {
 			}
 		},
 	);
-	for (const data of frames) translateWrite(data, translator, DEFAULT_APC_LIMIT);
+	for (const dump of dumps) {
+		for (const line of dump.split("\n")) {
+			const tab = line.indexOf("\t");
+			if (tab > 0) translateMessage(line.slice(0, tab), line.slice(tab + 1), translator);
+		}
+	}
 	const order = { fragment: 0, english: 1, term: 2 } as const;
 	return [...units.values()].sort((a, b) => order[a.kind] - order[b.kind] || b.count - a.count);
 }
@@ -158,8 +163,8 @@ if (import.meta.main) {
 		console.log(fs.readFileSync(import.meta.path, "utf8").split("\n").slice(1, 15).join("\n"));
 		process.exit(1);
 	}
-	const frames = files.map(file => fs.readFileSync(file, "utf8"));
-	const units = measure(frames, fs.readFileSync(path.join(ROOT, "catalog", "ko.json"), "utf8"));
+	const dumps = files.map(file => fs.readFileSync(file, "utf8"));
+	const units = measure(dumps, fs.readFileSync(path.join(ROOT, "catalog", "ko.json"), "utf8"));
 	const count = (kind: Unit["kind"]) => units.filter(unit => unit.kind === kind).length;
 	console.log(`조각으로 번역된 줄 ${count("fragment")}개, 영어 그대로인 줄 ${count("english")}개, 영어 낱말이 섞인 줄 ${count("term")}개`);
 	for (const unit of all ? units : units.slice(0, 80)) {

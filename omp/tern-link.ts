@@ -16,7 +16,9 @@ import * as path from "node:path";
 
 export const TERN_PLUGIN_ID = "ko-kr";
 /** The files Tern loads from the plugin folder. */
-const TERN_PLUGIN_FILES = ["plugin.toml", "window.luau", "ko-kr.css", "ko.json"] as const;
+const TERN_PLUGIN_FILES = ["plugin.toml", "window.luau", "locales/en.json", "locales/ko.json"] as const;
+/** Files earlier versions copied (0.2: Tern's own UI relabeled in CSS and its catalog), which Tern now localizes itself. */
+const RETIRED_FILES = ["ko-kr.css", "ko.json"] as const;
 
 export type TernLinkResult =
 	| { state: "linked" | "relinked" | "present" }
@@ -61,10 +63,17 @@ export function syncTernPlugin(sourceDir: string, targetDir: string): number {
 			current = fs.readFileSync(target);
 		} catch {}
 		if (current?.equals(next)) continue;
+		fs.mkdirSync(path.dirname(target), { recursive: true });
 		// Write then rename, so Tern's reload on change never reads half a file.
 		const temporary = `${target}.${process.pid}.tmp`;
 		fs.writeFileSync(temporary, next);
 		fs.renameSync(temporary, target);
+		changed++;
+	}
+	for (const name of RETIRED_FILES) {
+		const target = path.join(targetDir, name);
+		if (!fs.existsSync(target)) continue;
+		fs.rmSync(target);
 		changed++;
 	}
 	return changed;

@@ -1,0 +1,11 @@
+{
+	"manifest": {
+		"name": "한국어 UI 글꼴",
+		"description": "Pretendard 글꼴이 설치되어 있으면 Tern 인터페이스를 Pretendard 글꼴로 표시합니다"
+	},
+	"font": {
+		"toggle": "Pretendard 글꼴 켜기/끄기",
+		"on": "Pretendard 글꼴이 켜져 있습니다.",
+		"off": "Pretendard 글꼴이 꺼져 있습니다."
+	}
+}

@@ -36,6 +36,21 @@ interface Template {
 	literal: number;
 	/** Written in the catalog, not derived from another entry. */
 	explicit: boolean;
+	/** English words of the template's own text. */
+	words: number;
+	/** The placeholder number of a value that ends the template after `: `, a detail such as an error message. */
+	detail: number | undefined;
+}
+
+/** A word of English prose; a path, model id or URL (`anthropic/claude-opus-5`) is none. */
+const PROSE_WORD = /^\(?[A-Za-z][A-Za-z'-]*[.,;:!?)]*$/;
+/** Untranslated words a value may hold before a template would only frame English (`Enable {0}` around a sentence). */
+const MAX_FRAMED_WORDS = 2;
+
+function proseWords(text: string): number {
+	let count = 0;
+	for (const token of text.split(/\s+/)) if (PROSE_WORD.test(token)) count++;
+	return count;
 }
 
 /** Joiners omp puts between independent parts of one line. */
@@ -189,12 +204,15 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 			.filter(part => !/^\{\d+\}$/.test(part))
 			.map(part => part.trim())
 			.reduce((a, b) => (b.length > a.length ? b : a), "");
+		const detail = last > 0 && /: $/.test(parts[last - 1]!) ? Number(parts[last]!.slice(1, -1)) : undefined;
 		templates.push({
 			pattern: new RegExp(`^${source}$`, "s"),
 			anchor,
 			korean,
 			literal: english.replace(/\{\d+\}/g, "").length,
 			explicit: explicitTemplates.has(english),
+			words: proseWords(english.replace(/\{\d+\}/g, " ")),
+			detail,
 		});
 	}
 	// The most specific template wins: explicit before derived, then the one with the most literal text
@@ -213,15 +231,23 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 			if (nested && !/[A-Za-z]{2}/.test(template.anchor)) continue;
 			const match = template.pattern.exec(core);
 			if (!match) continue;
-			return template.korean.replace(/\{(\d+)\}/g, (_all, index: string) => {
+			let framesEnglish = false;
+			const korean = template.korean.replace(/\{(\d+)\}/g, (_all, index: string) => {
 				const value = match[Number(index) + 1] ?? "";
 				// A placeholder that is itself UI copy translates too: "Updated {0}" with "51s ago",
 				// "{0} ago" with "2 minutes". Dates are not converted here: a template may split one
 				// date over several values (`Resets {0} {1}, {2}`); `localizeDates` converts the result.
 				const own = exact.get(value) ?? values.get(value);
 				if (own !== undefined || nested || !LETTERS.test(value) || HANGUL.test(value)) return own ?? value;
-				return fromTemplates(value, true) ?? value;
+				const translated = fromTemplates(value, true);
+				if (translated !== undefined) return translated;
+				// An English phrase longer than the template's own words: Korean around it would read as
+				// a broken sentence (`Enable {0}` around a whole description). A detail after `: ` may.
+				const words = proseWords(value);
+				if (Number(index) !== template.detail && words > MAX_FRAMED_WORDS && words > template.words) framesEnglish = true;
+				return value;
 			});
+			if (!framesEnglish) return korean;
 		}
 		return undefined;
 	};

@@ -17,18 +17,19 @@ import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { bundledCatalogPath, type Catalog, type CatalogFile, createCatalog, parseCatalog } from "./catalog.ts";
 import { koreanizeRequest } from "./korean-prompts.ts";
 import { ensureTernPlugin, runTernWith, type TernLinkResult } from "./tern-link.ts";
-import { DEFAULT_APC_LIMIT, FrameTranslator, TSP_PREFIX, translateWrite } from "./tsp.ts";
+import { FrameTranslator, translateMessage } from "./tsp.ts";
 import { checkForUpdate, DEFAULT_CATALOG_URL, readCachedCatalog, type UpdateResult } from "./update.ts";
 import { keepWords } from "./words.ts";
 
-type Write = (this: unknown, data: string) => void;
+/** omp's `TspConnection.prototype.send`: one TSP message, encoded and chunked by omp. */
+type Send = (this: unknown, verb: string, body: string, params?: Readonly<Record<string, string>>) => void;
 
 /** Process-wide state: a reload imports this file again, while the prototype patches belong to the process. */
 interface Shared {
 	enabled: boolean;
 	translator?: FrameTranslator;
-	originalWrite?: Write;
-	wrapper?: Write;
+	originalSend?: Send;
+	sendWrapper?: Send;
 	frames: number;
 	translatedFrames: number;
 	totalMs: number;
@@ -55,7 +56,7 @@ const shared: Shared = ((globalThis as Record<symbol, Shared | undefined>)[Symbo
 const IN_TERN = process.env.TERM_PROGRAM === "tern" || process.env.TERN_PANE !== undefined;
 /** Catalog building: a JSON file that collects UI strings without a translation. */
 const CAPTURE_FILE = process.env.OMP_KO_CAPTURE;
-/** Debugging: a file that receives every TSP write as omp sent it, before translation. */
+/** Debugging: a file that receives every frame and close omp sends, before translation, as `verb<TAB>body` lines. */
 const DUMP_FILE = process.env.OMP_KO_DUMP;
 /** `0` turns the daily catalog download off; `OMP_KO_CATALOG_URL` points it elsewhere. */
 const UPDATES = process.env.OMP_KO_UPDATE !== "0";
@@ -84,35 +85,36 @@ const translateForTern = (text: string): string | undefined => {
 shared.translator ??= new FrameTranslator(translateForTern);
 shared.translator.setTranslate(translateForTern);
 
-// ─── Tern: the TSP write boundary ──────────────────────────────────────────
+// ─── Tern: the TSP message boundary ────────────────────────────────────────
 
 // omp's internal modules are imported dynamically on purpose: a release that moves or drops one
 // must turn that hook off, while a failed static import would stop the whole extension from loading.
-const ProcessTerminal = await import("@oh-my-pi/pi-tui/terminal").then(
-	module => (typeof module.ProcessTerminal?.prototype?.write === "function" ? module.ProcessTerminal : undefined),
+const TspConnection = await import("@oh-my-pi/pi-tui/native/connection").then(
+	module => (typeof module.TspConnection?.prototype?.send === "function" ? module.TspConnection : undefined),
 	() => undefined,
 );
 
-function installWriteHook(): boolean {
-	if (!ProcessTerminal) return false;
-	const proto = ProcessTerminal.prototype as { write: Write };
-	if (shared.wrapper && proto.write === shared.wrapper) return true;
-	shared.originalWrite ??= proto.write;
-	const original = shared.originalWrite;
+/** Wraps the method every TSP message passes through, before omp encodes and chunks it. */
+function installSendHook(): boolean {
+	if (!TspConnection) return false;
+	const proto = TspConnection.prototype as unknown as { send: Send };
+	if (shared.sendWrapper && proto.send === shared.sendWrapper) return true;
+	shared.originalSend ??= proto.send;
+	const original = shared.originalSend;
 	const translator = shared.translator!;
-	shared.wrapper = function (this: unknown, data: string) {
-		if (shared.enabled && typeof data === "string" && data.includes(TSP_PREFIX)) {
+	shared.sendWrapper = function (this: unknown, verb, body, params) {
+		if (shared.enabled && (verb === "f" || verb === "x") && typeof body === "string") {
 			if (DUMP_FILE) {
 				try {
-					fs.appendFileSync(DUMP_FILE, `${data}\n`);
+					fs.appendFileSync(DUMP_FILE, `${verb}\t${body}\n`);
 				} catch {}
 			}
 			const started = performance.now();
 			try {
-				const rewritten = translateWrite(data, translator, DEFAULT_APC_LIMIT);
-				shared.frames++;
+				const rewritten = translateMessage(verb, body, translator);
+				if (verb === "f") shared.frames++;
 				if (rewritten !== undefined) {
-					data = rewritten;
+					body = rewritten;
 					shared.translatedFrames++;
 				}
 			} catch (err) {
@@ -120,9 +122,9 @@ function installWriteHook(): boolean {
 			}
 			shared.totalMs += performance.now() - started;
 		}
-		return original.call(this, data);
+		return original.call(this, verb, body, params);
 	};
-	proto.write = shared.wrapper;
+	proto.send = shared.sendWrapper;
 	return true;
 }
 
@@ -266,7 +268,7 @@ export default function ompTernKorean(pi: ExtensionAPI): void {
 	const cached = UPDATES ? readCachedCatalog(cacheDir) : undefined;
 	if (cached && cached.revision > (catalog?.revision ?? -1)) useCatalog(cached, "downloaded");
 
-	const tsp = installWriteHook();
+	const tsp = installSendHook();
 	const settingsCount = IN_TERN ? 0 : translateSettings();
 	const slashCount = IN_TERN ? 0 : translateSlashCommands();
 	startCapture();

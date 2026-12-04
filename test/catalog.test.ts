@@ -95,6 +95,29 @@ describe("catalog", () => {
 		);
 	});
 
+	test("a template never frames an untranslated English phrase longer than its own words, except a detail after a colon", () => {
+		const framing = createCatalog(
+			{
+				version: 1,
+				revision: 1,
+				strings: {},
+				templates: {
+					"Enable {0}": "{0} 켜기",
+					"Copy {0}": "{0} 복사",
+					"Retry failed after {0} attempts: {1}": "재시도 {0}회 후에도 실패했습니다: {1}",
+				},
+			},
+			false,
+		);
+		expect(framing.translate("Enable gpt-5")).toBe("gpt-5 켜기");
+		// A path or an id is no prose, however many words it is spelled from.
+		expect(framing.translate("Copy C:\\Users\\Me\\AppData\\Local\\Temp\\omp-local\\session")).toBe("C:\\Users\\Me\\AppData\\Local\\Temp\\omp-local\\session 복사");
+		expect(framing.translate("Enable the find tool for natural-language search")).toBeUndefined();
+		expect(framing.translate("Retry failed after 3 attempts: the upstream server closed the connection")).toBe(
+			"재시도 3회 후에도 실패했습니다: the upstream server closed the connection",
+		);
+	});
+
 	test("the template with the most literal text wins over a shorter one whose last value would swallow the rest", () => {
 		const specific = createCatalog(
 			{

@@ -1,11 +1,10 @@
 /**
  * Translation of omp's native Tern UI at the Tern Surface Protocol boundary.
  *
- * In Tern, omp draws by writing APC messages `ESC _ tsp ; <verb> [; k=v]* ; <body> ESC \`.
- * Verb `f` carries a frame: `{ sf, s, ops }`, where ops add nodes, set props and edit text.
- * This module rewrites the UI copy inside those frames and passes every other byte through.
- * It depends on the public wire protocol only, not on omp's internal modules, so it keeps
- * working when omp moves its components around.
+ * In Tern, omp draws by sending TSP messages. Verb `f` carries a frame: `{ sf, s, ops }`, where
+ * ops add nodes, set props and edit text. This module rewrites the UI copy inside a frame's body
+ * before omp encodes it. It depends on the public wire protocol only, not on omp's components, so
+ * it keeps working when omp moves them around.
  */
 
 import {
@@ -26,12 +25,8 @@ import {
 	splitRowKorean,
 } from "./sequence.ts";
 
-export const TSP_PREFIX = "\x1b_tsp;";
-const ST = "\x1b\\";
 /** Role of the text node holding a failed request's message in omp's error card. */
 const ERROR_MESSAGE_ROLE = "omp.error.message";
-/** omp's own optimistic `hello` assumes this limit before Tern replies, so Tern always accepts it. */
-export const DEFAULT_APC_LIMIT = 65_536;
 
 /** Returns the Korean for one UI string, or undefined to keep it. */
 export type Translate = (text: string) => string | undefined;
@@ -39,6 +34,7 @@ export type Translate = (text: string) => string | undefined;
 /** Node kinds whose `text` prop is content (conversation, code, terminal output, user input). */
 const CONTENT_KINDS: Record<string, true> = {
 	md: true,
+	doc: true,
 	code: true,
 	ansi: true,
 	diff: true,
@@ -66,6 +62,11 @@ function isCopyKind(kind: string): boolean {
 const DENY_PROPS: Record<string, true> = {
 	id: true,
 	key: true,
+	// Tool, agent, icon and file names; a shell call's command and output; a document's comments.
+	name: true,
+	presentation: true,
+	cwd: true,
+	comments: true,
 	role: true,
 	tone: true,
 	icon: true,
@@ -561,131 +562,14 @@ export class FrameTranslator {
 const RECORD_LABEL_PROPS: Record<string, true> = { facts: true };
 
 
-// ─── Wire framing ──────────────────────────────────────────────────────────
-
-interface RawMessage {
-	verb: string;
-	params: Record<string, string>;
-	body: string;
-	/** The exact bytes of this APC message. */
-	raw: string;
-}
-
-const PARAM = /^[A-Za-z0-9_-]+=[\x21-\x3a\x3c-\x7e]*$/;
-
-function splitMessage(raw: string): RawMessage | null {
-	const inner = raw.slice(TSP_PREFIX.length, -ST.length);
-	let semi = inner.indexOf(";");
-	if (semi <= 0) return semi === -1 && inner.length > 0 ? { verb: inner, params: {}, body: "", raw } : null;
-	const verb = inner.slice(0, semi);
-	const params: Record<string, string> = {};
-	let pos = semi + 1;
-	// A segment is a parameter only when another `;` follows it; the body is the rest.
-	for (;;) {
-		semi = inner.indexOf(";", pos);
-		if (semi === -1) break;
-		const segment = inner.slice(pos, semi);
-		if (!PARAM.test(segment)) break;
-		const eq = segment.indexOf("=");
-		params[segment.slice(0, eq)] = segment.slice(eq + 1);
-		pos = semi + 1;
-	}
-	return { verb, params, body: inner.slice(pos), raw };
-}
-
-let nextChunk = 1;
-
-/** Encodes one logical message, chunked on code-point boundaries when the body exceeds `limit` UTF-8 bytes. */
-export function encodeMessage(verb: string, body: string, params: Record<string, string>, limit: number): string {
-	let base = "";
-	for (const key in params) base += `;${key}=${params[key]}`;
-	if (Buffer.byteLength(body, "utf8") <= limit) return `${TSP_PREFIX}${verb}${base};${body}${ST}`;
-	const chunkId = `ko${(nextChunk++).toString(36)}`;
-	const pieces: string[] = [];
-	let start = 0;
-	while (start < body.length) {
-		let end = start;
-		let bytes = 0;
-		while (end < body.length) {
-			const code = body.codePointAt(end)!;
-			const width = code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-			if (bytes + width > limit) break;
-			bytes += width;
-			end += code >= 0x10000 ? 2 : 1;
-		}
-		// A chunk must not lead with `key=value;`, which the receiver would read as one more parameter.
-		while (end > start + 1 && end < body.length) {
-			const semi = body.indexOf(";", end);
-			const lowSurrogate = body.charCodeAt(end) >= 0xdc00 && body.charCodeAt(end) <= 0xdfff;
-			if (!lowSurrogate && (semi === -1 || !PARAM.test(body.slice(end, semi)))) break;
-			end--;
-		}
-		pieces.push(body.slice(start, end));
-		start = end;
-	}
-	let out = "";
-	for (let i = 0; i < pieces.length; i++) {
-		const more = i < pieces.length - 1 ? ";m=1" : "";
-		out += `${TSP_PREFIX}${verb}${i === 0 ? base : ""};c=${chunkId}${more};${pieces[i]}${ST}`;
-	}
-	return out;
-}
+// ─── Messages ──────────────────────────────────────────────────────────────
 
 /**
- * Rewrites the frames in one terminal write. Returns undefined when nothing changed, or when a
- * message is split across writes, so the caller writes the original bytes.
+ * Translates one message omp sends to Tern, before omp encodes and chunks it: a frame (`f`) gets its
+ * UI copy translated, a close (`x`) drops what was remembered about the surface. Returns the body to
+ * send instead, or undefined to send omp's own.
  */
-export function translateWrite(data: string, translator: FrameTranslator, limit: number): string | undefined {
-	if (!data.includes(TSP_PREFIX)) return undefined;
-	const parts: string[] = [];
-	let changed = false;
-	let pos = 0;
-	let chunk: { id: string; verb: string; params: Record<string, string>; body: string; raw: string } | null = null;
-	while (pos < data.length) {
-		const start = data.indexOf(TSP_PREFIX, pos);
-		if (start === -1) {
-			parts.push(data.slice(pos));
-			break;
-		}
-		if (start > pos) parts.push(data.slice(pos, start));
-		const end = data.indexOf(ST, start);
-		if (end === -1) return undefined;
-		pos = end + ST.length;
-		const message = splitMessage(data.slice(start, pos));
-		if (!message) return undefined;
-		let verb = message.verb;
-		let params = message.params;
-		let body = message.body;
-		let raw = message.raw;
-		const chunkId = message.params.c;
-		if (chunkId !== undefined) {
-			if (!chunk) {
-				const { c: _c, m: _m, ...first } = message.params;
-				chunk = { id: chunkId, verb, params: first, body: "", raw: "" };
-			} else if (chunk.id !== chunkId) {
-				return undefined;
-			}
-			chunk.body += body;
-			chunk.raw += raw;
-			if (message.params.m === "1") continue;
-			({ verb, params, body, raw } = chunk);
-			chunk = null;
-		}
-		const rewritten = rewrite(verb, params, body, translator, limit);
-		parts.push(rewritten ?? raw);
-		if (rewritten !== undefined) changed = true;
-	}
-	if (chunk) return undefined;
-	return changed ? parts.join("") : undefined;
-}
-
-function rewrite(
-	verb: string,
-	params: Record<string, string>,
-	body: string,
-	translator: FrameTranslator,
-	limit: number,
-): string | undefined {
+export function translateMessage(verb: string, body: string, translator: FrameTranslator): string | undefined {
 	if (verb === "x") {
 		try {
 			const closed = JSON.parse(body) as { id?: unknown; keep?: unknown };
@@ -702,5 +586,5 @@ function rewrite(
 	}
 	if (!isObject(parsed)) return undefined;
 	const translated = translator.frame(parsed);
-	return translated ? encodeMessage(verb, JSON.stringify(translated), params, limit) : undefined;
+	return translated ? JSON.stringify(translated) : undefined;
 }

@@ -1,6 +1,6 @@
 # 번역 문체 지침
 
-`catalog/ko.json`의 모든 항목은 이 지침과 `catalog/glossary.json`을 따릅니다. `bun tools/catalog.ts check`가 기계적으로 잡을 수 있는 규칙은 검사합니다.
+`catalog/ko.json`의 모든 항목은 이 지침과 `catalog/glossary.json`을 따릅니다. `bun scripts/catalog.ts check`가 기계적으로 잡을 수 있는 규칙은 검사합니다.
 
 ## 문체
 
@@ -59,7 +59,7 @@
 | usage limit (요금제 5시간·주간 한도) / rate limit (HTTP) | 사용량 한도 / 속도 제한 |
 | saved reset (쓰면 없어지는 크레딧) / reset (상태) | 저장된 리셋 / 초기화 |
 | workspace / directory | 작업 영역 / 디렉터리 |
-| pane / block / tab / window | 패널 / 블록 / 탭 / 창 |
+| pane / block / tab / window | 페인 / 블록 / 탭 / 창 (Tern의 한국어 화면과 같은 말) |
 | enable / disable (동작) | 켜기 / 끄기 |
 | enabled / disabled (상태) | 켜짐 / 꺼짐 |
 | retry (버튼) | 다시 시도 |

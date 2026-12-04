@@ -1,8 +1,8 @@
 /**
  * Finds Korean text that wraps or overflows where omp's English does not.
  *
- *   bun tools/layout-audit.ts capture --control PORT --out DIR [--size W,H] [--full]
- *   bun tools/layout-audit.ts compare <korean-dir> <english-dir> [--json out.json]
+ *   bun scripts/layout-audit.ts capture --control PORT --out DIR [--size W,H] [--full]
+ *   bun scripts/layout-audit.ts compare <korean-dir> <english-dir> [--json out.json]
  *
  * `capture` drives omp running in a headless Tern (`tern serve --control PORT`) through its screens
  * (the welcome screen, the palette's scope tabs, every settings tab, slash-command overlays, a failed
@@ -290,6 +290,6 @@ if (import.meta.main) {
 			for (const item of items.slice(0, 4)) console.log(`  [${item.screen}] ${item.detail}  ${item.text.slice(0, 80)}  ← ${item.english.slice(0, 60)}`);
 		}
 	} else {
-		console.log("usage: bun tools/layout-audit.ts capture|compare …");
+		console.log("usage: bun scripts/layout-audit.ts capture|compare …");
 	}
 }

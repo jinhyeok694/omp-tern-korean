@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createCatalog } from "../omp/catalog.ts";
-import { DEFAULT_APC_LIMIT, encodeMessage, FrameTranslator, TSP_PREFIX, translateWrite } from "../omp/tsp.ts";
+import { FrameTranslator, translateMessage } from "../omp/tsp.ts";
 import { keepWords } from "../omp/words.ts";
 
 const catalog = createCatalog(
@@ -23,21 +23,11 @@ const catalog = createCatalog(
 
 type Node = { id: string; k: string; p?: Record<string, unknown>; c?: Node[] };
 
-function decode(write: string): { ops: unknown[][] } {
-	let body = "";
-	for (const message of write.split("\x1b\\").filter(Boolean)) {
-		const inner = message.slice(message.indexOf(TSP_PREFIX) + TSP_PREFIX.length);
-		const parts = inner.split(";");
-		let index = 1;
-		while (index < parts.length - 1 && /^[A-Za-z0-9_-]+=/.test(parts[index]!)) index++;
-		body += parts.slice(index).join(";");
-	}
-	return JSON.parse(body);
-}
-
 function run(translator: FrameTranslator, ops: unknown[], s = 1): unknown[][] {
-	const out = translateWrite(encodeMessage("f", JSON.stringify({ sf: "s1", s, ops }), {}, DEFAULT_APC_LIMIT), translator, DEFAULT_APC_LIMIT);
-	return out === undefined ? (ops as unknown[][]) : decode(out).ops;
+	const out = translateMessage("f", JSON.stringify({ sf: "s1", s, ops }), translator);
+	if (out === undefined) return ops as unknown[][];
+	const frame: { ops: unknown[][] } = JSON.parse(out);
+	return frame.ops;
 }
 
 const textNode = (id: string, text: unknown): Node => ({ id, k: "text", p: { text } });
