@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"omp": "19.4.3",
+	"omp": "19.4.4",
 	"strings": [
 		{
 			"en": "!op read op://dev/github/token",
@@ -962,16 +962,6 @@
 			]
 		},
 		{
-			"en": "- Cleared {0} artifact directories",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/debug/index.tsx"
-			],
-			"contexts": [
-				"t"
-			]
-		},
-		{
 			"en": "- Removed SSH host \"{0}\" from {1} config",
 			"kind": "template",
 			"files": [
@@ -989,6 +979,16 @@
 			],
 			"contexts": [
 				"#note()"
+			]
+		},
+		{
+			"en": "- Removed {0} saved tool outputs from sessions unused for {1} days; transcripts and other session files stay",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/debug/index.tsx"
+			],
+			"contexts": [
+				"t"
 			]
 		},
 		{
@@ -21994,7 +21994,7 @@
 			]
 		},
 		{
-			"en": "Found {0} artifact directories ({1})\nOldest: {2}\n\nRemove artifacts older than 30 days?",
+			"en": "Found {0} saved tool outputs ({1})\nOldest session use: {2}\n\nRemove saved tool outputs from sessions unused for {3} days? Transcripts and other session files stay.",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/debug/index.tsx"
@@ -24301,16 +24301,6 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/modes/settings.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
-			"en": "How often a long turn is reminded to update its todo list while it keeps changing things",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -28963,7 +28953,7 @@
 			]
 		},
 		{
-			"en": "Log the result of the latest run_experiment. Records the metric, optional ASI metadata, modified paths, and scope deviations. On `keep`, modified files are committed; on `discard`/`crash`/`checks_failed`, the worktree is reverted. Pass `flag_runs` to mark earlier runs as suspect; flagged runs are excluded from baseline and best-metric math.",
+			"en": "Log the result of the latest run_experiment. Records the metric, optional ASI metadata, modified paths, and scope deviations. On `keep` on an `autoresearch/*` branch, modified files are committed; on `discard`/`crash`/`checks_failed`, the worktree is reverted. Pass `flag_runs` to mark earlier runs as suspect; flagged runs are excluded from baseline and best-metric math.",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/autoresearch/tools/log-experiment.ts"
@@ -30906,7 +30896,7 @@
 			]
 		},
 		{
-			"en": "Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit).",
+			"en": "Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit). Terminals using the iTerm2 image protocol always keep every image.",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/modes/settings.ts"
@@ -43552,20 +43542,20 @@
 			]
 		},
 		{
-			"en": "Remind the agent about processes its bash calls left running (`cmd &`, `nohup`) when it stops, and kill the `&` ones at session end unless registered as services; off in non-interactive runs (print, RPC, ACP)",
+			"en": "Remind the agent about open todos before stopping and mid-run; off also disables mid-run nudges",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/exec/settings.ts"
+				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
 			]
 		},
 		{
-			"en": "Remind the agent to complete todos before stopping",
+			"en": "Remind the agent about processes its bash calls left running (`cmd &`, `nohup`) when it stops, and kill the `&` ones at session end unless registered as services; off in non-interactive runs (print, RPC, ACP)",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
+				"pi-coding-agent/src/exec/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -43732,8 +43722,8 @@
 			]
 		},
 		{
-			"en": "Remove old session artifacts",
-			"kind": "exact",
+			"en": "Remove saved tool outputs from sessions unused for {0} days",
+			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/debug/index.tsx"
 			],
@@ -44539,6 +44529,16 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Requires Todo Reminders. How often a long turn is reminded to update its todo list while it keeps changing things",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -70529,6 +70529,16 @@
 			]
 		},
 		{
+			"en": "the view's head holds non-text values",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/tool-block.tsx"
+			],
+			"contexts": [
+				"TypeError()"
+			]
+		},
+		{
 			"en": "the whole text",
 			"kind": "exact",
 			"files": [
@@ -76959,7 +76969,7 @@
 			]
 		},
 		{
-			"en": "{0}:lm-studio-{1}context-v1",
+			"en": "{0}:lm-studio-{1}context-v2",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
@@ -76969,7 +76979,7 @@
 			]
 		},
 		{
-			"en": "{0}:openai-models-list-{1}{2}context-v9",
+			"en": "{0}:openai-models-list-{1}{2}context-v10",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
@@ -76979,7 +76989,7 @@
 			]
 		},
 		{
-			"en": "{0}:proxy-v2-{1}context-v7",
+			"en": "{0}:proxy-v2-{1}context-v8",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
