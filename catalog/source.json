@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"omp": "19.4.3",
+	"omp": "19.4.5",
 	"strings": [
 		{
 			"en": "!op read op://dev/github/token",
@@ -50,6 +50,16 @@
 			],
 			"contexts": [
 				"reason"
+			]
+		},
+		{
+			"en": "\"off\" | number",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/models-config-schema-bundle.ts"
+			],
+			"contexts": [
+				"fallbackImageCountBudget?"
 			]
 		},
 		{
@@ -962,16 +972,6 @@
 			]
 		},
 		{
-			"en": "- Cleared {0} artifact directories",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/debug/index.tsx"
-			],
-			"contexts": [
-				"t"
-			]
-		},
-		{
 			"en": "- Removed SSH host \"{0}\" from {1} config",
 			"kind": "template",
 			"files": [
@@ -989,6 +989,16 @@
 			],
 			"contexts": [
 				"#note()"
+			]
+		},
+		{
+			"en": "- Removed {0} saved tool outputs from sessions unused for {1} days; transcripts and other session files stay",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/debug/index.tsx"
+			],
+			"contexts": [
+				"t"
 			]
 		},
 		{
@@ -2297,6 +2307,7 @@
 			"en": "1 minute",
 			"kind": "exact",
 			"files": [
+				"pi-coding-agent/src/config/model-settings.ts",
 				"pi-coding-agent/src/lsp/settings.ts",
 				"pi-coding-agent/src/modes/settings.ts",
 				"pi-coding-agent/src/session/context-settings.ts",
@@ -3088,6 +3099,7 @@
 			"en": "30 seconds",
 			"kind": "exact",
 			"files": [
+				"pi-coding-agent/src/config/model-settings.ts",
 				"pi-coding-agent/src/lsp/settings.ts",
 				"pi-coding-agent/src/modes/settings.ts",
 				"pi-coding-agent/src/session/settings.ts",
@@ -3273,6 +3285,7 @@
 			"en": "5 minutes",
 			"kind": "exact",
 			"files": [
+				"pi-coding-agent/src/config/model-settings.ts",
 				"pi-coding-agent/src/disasm/settings.ts",
 				"pi-coding-agent/src/lsp/settings.ts",
 				"pi-coding-agent/src/modes/settings.ts",
@@ -8338,7 +8351,8 @@
 				"pi-coding-agent/src/ui/overlays/panels/mcp-add-wizard.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/agents-hub.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/copy-selector.tsx",
-				"pi-coding-agent/src/ui/overlays/pickers/oauth-selector.tsx"
+				"pi-coding-agent/src/ui/overlays/pickers/oauth-selector.tsx",
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
 			],
 			"contexts": [
 				"label",
@@ -9202,6 +9216,18 @@
 			],
 			"contexts": [
 				"showStatus()"
+			]
+		},
+		{
+			"en": "Branches",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/rewind-selector.tsx",
+				"pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
+			],
+			"contexts": [
+				"label",
+				"text"
 			]
 		},
 		{
@@ -21553,6 +21579,16 @@
 			]
 		},
 		{
+			"en": "Fold forks",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Fold or unfold a folder or section",
 			"kind": "exact",
 			"files": [
@@ -21851,12 +21887,10 @@
 			"en": "Fork",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx",
 				"pi-coding-agent/src/utils/title-settings.ts"
 			],
 			"contexts": [
-				"label",
-				"text"
+				"label"
 			]
 		},
 		{
@@ -21951,6 +21985,16 @@
 			]
 		},
 		{
+			"en": "Forks of “{0}”",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Format on Write",
 			"kind": "exact",
 			"files": [
@@ -21994,7 +22038,7 @@
 			]
 		},
 		{
-			"en": "Found {0} artifact directories ({1})\nOldest: {2}\n\nRemove artifacts older than 30 days?",
+			"en": "Found {0} saved tool outputs ({1})\nOldest session use: {2}\n\nRemove saved tool outputs from sessions unused for {3} days? Transcripts and other session files stay.",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/debug/index.tsx"
@@ -23773,6 +23817,16 @@
 			]
 		},
 		{
+			"en": "Hide graph",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Hide its output",
 			"kind": "exact",
 			"files": [
@@ -24307,10 +24361,10 @@
 			]
 		},
 		{
-			"en": "How often a long turn is reminded to update its todo list while it keeps changing things",
+			"en": "How often omp polls provider usage endpoints for the status-line quota and account ranking. Off: no background polls; usage comes from response headers, /usage and resets. An auth broker polls on its own schedule",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
+				"pi-coding-agent/src/config/model-settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -28963,7 +29017,7 @@
 			]
 		},
 		{
-			"en": "Log the result of the latest run_experiment. Records the metric, optional ASI metadata, modified paths, and scope deviations. On `keep`, modified files are committed; on `discard`/`crash`/`checks_failed`, the worktree is reverted. Pass `flag_runs` to mark earlier runs as suspect; flagged runs are excluded from baseline and best-metric math.",
+			"en": "Log the result of the latest run_experiment. Records the metric, optional ASI metadata, modified paths, and scope deviations. On `keep` on an `autoresearch/*` branch, modified files are committed; on `discard`/`crash`/`checks_failed`, the worktree is reverted. Pass `flag_runs` to mark earlier runs as suspect; flagged runs are excluded from baseline and best-metric math.",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/autoresearch/tools/log-experiment.ts"
@@ -30906,7 +30960,7 @@
 			]
 		},
 		{
-			"en": "Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit).",
+			"en": "Maximum number of inline images kept as live terminal graphics (default 8). Older images fall back to a text placeholder via a full redraw once the limit is exceeded. Set to 0 to keep every image (no limit). Terminals using the iTerm2 image protocol always keep every image.",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/modes/settings.ts"
@@ -33437,6 +33491,16 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/tools/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Never poll usage endpoints in the background",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/model-settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -37464,6 +37528,7 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/collab/settings.ts",
+				"pi-coding-agent/src/config/model-settings.ts",
 				"pi-coding-agent/src/export/ttsr-settings.ts",
 				"pi-coding-agent/src/live/settings.ts",
 				"pi-coding-agent/src/memory-backend/settings.ts",
@@ -43552,20 +43617,20 @@
 			]
 		},
 		{
-			"en": "Remind the agent about processes its bash calls left running (`cmd &`, `nohup`) when it stops, and kill the `&` ones at session end unless registered as services; off in non-interactive runs (print, RPC, ACP)",
+			"en": "Remind the agent about open todos before stopping and mid-run; off also disables mid-run nudges",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/exec/settings.ts"
+				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
 			]
 		},
 		{
-			"en": "Remind the agent to complete todos before stopping",
+			"en": "Remind the agent about processes its bash calls left running (`cmd &`, `nohup`) when it stops, and kill the `&` ones at session end unless registered as services; off in non-interactive runs (print, RPC, ACP)",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
+				"pi-coding-agent/src/exec/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -43732,8 +43797,8 @@
 			]
 		},
 		{
-			"en": "Remove old session artifacts",
-			"kind": "exact",
+			"en": "Remove saved tool outputs from sessions unused for {0} days",
+			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/debug/index.tsx"
 			],
@@ -44539,6 +44604,16 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Requires Todo Reminders. How often a long turn is reminded to update its todo list while it keeps changing things",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -50605,6 +50680,16 @@
 			]
 		},
 		{
+			"en": "Show forks",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Show full report",
 			"kind": "exact",
 			"files": [
@@ -50632,6 +50717,16 @@
 			],
 			"contexts": [
 				"description"
+			]
+		},
+		{
+			"en": "Show graph",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"return"
 			]
 		},
 		{
@@ -50733,6 +50828,16 @@
 			],
 			"contexts": [
 				"mm show"
+			]
+		},
+		{
+			"en": "Show or fold the sessions rewinds, edits and retries forked from the selected one in the resume picker",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/keybindings/app-keybindings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -54304,6 +54409,16 @@
 			],
 			"contexts": [
 				"action"
+			]
+		},
+		{
+			"en": "Swap /tree between its branch graph and its entry list",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/keybindings/app-keybindings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -59572,6 +59687,16 @@
 			]
 		},
 		{
+			"en": "Usage Refresh",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/model-settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Usage history unavailable ({0}).",
 			"kind": "template",
 			"files": [
@@ -63456,6 +63581,7 @@
 				"pi-coding-agent/src/ui/overlays/pickers/agents-hub.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/rewind-selector.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx",
+				"pi-coding-agent/src/ui/styles/pickers/fork-graph.ts",
 				"pi-coding-agent/src/ui/styles/pickers/model-hub.ts",
 				"pi-coding-agent/src/ui/styles/pickers/sessions.ts",
 				"pi-coding-agent/src/ui/tools/gitlab.tsx",
@@ -63565,6 +63691,16 @@
 			],
 			"contexts": [
 				"var:after"
+			]
+		},
+		{
+			"en": "after “{0}”",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/conversation-rows.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -64073,6 +64209,16 @@
 			],
 			"contexts": [
 				"configGet()"
+			]
+		},
+		{
+			"en": "branched with “{0}”",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/conversation-rows.ts"
+			],
+			"contexts": [
+				"detail"
 			]
 		},
 		{
@@ -65580,6 +65726,16 @@
 			]
 		},
 		{
+			"en": "fallbackImageCountBudget a positive integer or \"off\"",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/models-config-schema-bundle.ts"
+			],
+			"contexts": [
+				"mustBe()"
+			]
+		},
+		{
 			"en": "fallbacks:{0}/*",
 			"kind": "template",
 			"files": [
@@ -65719,6 +65875,24 @@
 			],
 			"contexts": [
 				"var:reason"
+			]
+		},
+		{
+			"en": "from mid-turn",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/conversation-rows.ts"
+			],
+			"contexts": []
+		},
+		{
+			"en": "from the start",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/conversation-rows.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -67768,6 +67942,16 @@
 			]
 		},
 		{
+			"en": "nothing new yet",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/conversation-rows.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "nothing to commit",
 			"kind": "exact",
 			"files": [
@@ -69418,6 +69602,206 @@
 			]
 		},
 		{
+			"en": "sg-bar l{0} {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-bot l{0} {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-fork l{0} w{1} {2}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-fork stub l{0} w1 {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-lanes n{0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-node l{0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-node l{0} cur",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-node l{0} cur split",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-node l{0} split",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-node l{0} {1}{2}{3}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} pick",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} pick sel",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} sel",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} split",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} split pick",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} split pick sel",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0} split sel",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-row c{0}{1}{2}{3}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
+			"en": "sg-top l{0} {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-graph.tsx"
+			],
+			"contexts": [
+				"class"
+			]
+		},
+		{
 			"en": "shadowed by the {0} install",
 			"kind": "template",
 			"files": [
@@ -70526,6 +70910,16 @@
 			],
 			"contexts": [
 				"fallBack()"
+			]
+		},
+		{
+			"en": "the view's head holds non-text values",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/tool-block.tsx"
+			],
+			"contexts": [
+				"TypeError()"
 			]
 		},
 		{
@@ -73107,6 +73501,16 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "{0} branches · latest {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/session-selector.tsx"
+			],
+			"contexts": [
+				"var:text"
 			]
 		},
 		{
@@ -76748,6 +77152,16 @@
 			"contexts": []
 		},
 		{
+			"en": "{0}: graph/entries.",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/styles/pickers/tree.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "{0}: input modality \"{1}\" is not supported yet (allowed: {2}) — ignoring",
 			"kind": "template",
 			"files": [
@@ -76959,7 +77373,7 @@
 			]
 		},
 		{
-			"en": "{0}:lm-studio-{1}context-v1",
+			"en": "{0}:lm-studio-{1}context-v2",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
@@ -76969,7 +77383,7 @@
 			]
 		},
 		{
-			"en": "{0}:openai-models-list-{1}{2}context-v9",
+			"en": "{0}:openai-models-list-{1}{2}context-v10",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
@@ -76979,7 +77393,7 @@
 			]
 		},
 		{
-			"en": "{0}:proxy-v2-{1}context-v7",
+			"en": "{0}:proxy-v2-{1}context-v8",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-registry.ts"
