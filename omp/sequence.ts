@@ -53,7 +53,7 @@ export const VERBATIM_SPAN_TOKENS: Record<string, true> = {
 	del: true,
 };
 
-const SPAN_FIELDS: Record<string, true> = { t: true, s: true, fx: true, href: true };
+const SPAN_FIELDS = new Set(["t", "s", "fg", "fx", "href", "from", "to", "status", "hovercard"]);
 
 export function isObject(value: Json | undefined): value is JsonObject {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -61,7 +61,7 @@ export function isObject(value: Json | undefined): value is JsonObject {
 
 /** Whether `value` is a styled span. Not a type guard: every JSON object has the span's type. */
 export function isSpan(value: Json): boolean {
-	return isObject(value) && typeof value.t === "string" && Object.keys(value).every(field => SPAN_FIELDS[field] === true);
+	return isObject(value) && typeof value.t === "string" && Object.keys(value).every(field => SPAN_FIELDS.has(field));
 }
 
 function hasToken(span: JsonObject, token: string): boolean {
@@ -69,7 +69,9 @@ function hasToken(span: JsonObject, token: string): boolean {
 }
 
 export function isVerbatimSpan(span: JsonObject): boolean {
-	return typeof span.s === "string" && span.s.split(" ").some(token => VERBATIM_SPAN_TOKENS[token] === true);
+	return span.href !== undefined || span.from !== undefined || span.to !== undefined || span.hovercard !== undefined ||
+		span.status !== undefined || (typeof span.s === "string" && span.s.split(/\s+/).some(token =>
+			VERBATIM_SPAN_TOKENS[token] === true || token.startsWith("syntax") || token === "secret"));
 }
 
 /** The style a span carries, without its text. */
@@ -78,11 +80,11 @@ function styleOf(span: JsonObject | undefined): JsonObject {
 	if (!span) return out;
 	if (span.s !== undefined) out.s = span.s;
 	if (span.fx !== undefined) out.fx = span.fx;
-	if (span.href !== undefined) out.href = span.href;
+	if (span.fg !== undefined) out.fg = span.fg;
 	return out;
 }
 
-const sameStyle = (a: JsonObject, b: JsonObject): boolean => a.s === b.s && a.fx === b.fx && a.href === b.href;
+const sameStyle = (a: JsonObject, b: JsonObject): boolean => a.s === b.s && a.fx === b.fx && a.fg === b.fg;
 
 interface Group {
 	spans: JsonObject[];
@@ -99,8 +101,8 @@ export interface MaskedSpans {
 	copySpans: number;
 	/** Whether all copy spans share one style, so a whole-line translation loses no emphasis. */
 	uniformStyle: boolean;
-	/** Style of the first code span when code spans were kept in the masked text as backticks. */
-	codeStyle?: JsonObject;
+	/** Original spans, in order, for the Markdown backtick lookup. */
+	code?: JsonObject[];
 }
 
 /**
@@ -117,7 +119,7 @@ export function maskSpans(spans: readonly JsonObject[], codeAsBackticks: boolean
 	let copySpans = 0;
 	let firstStyle: JsonObject | undefined;
 	let uniformStyle = true;
-	let codeStyle: JsonObject | undefined;
+	let code: JsonObject[] | undefined;
 	const flush = () => {
 		for (const span of pending) {
 			const text = span.t as string;
@@ -128,8 +130,9 @@ export function maskSpans(spans: readonly JsonObject[], codeAsBackticks: boolean
 		pending = [];
 	};
 	for (const span of spans) {
-		if (codeAsBackticks && hasToken(span, "code") && !hasToken(span, "key")) {
-			codeStyle ??= styleOf(span);
+		if (hasPlaceholder(span.t as string)) return undefined;
+		if (codeAsBackticks && hasToken(span, "code") && !hasToken(span, "key") && span.href === undefined) {
+			(code ??= []).push(span);
 			pending.push({ t: `\`${span.t as string}\``, ...styleOf(span) });
 			continue;
 		}
@@ -137,7 +140,8 @@ export function maskSpans(spans: readonly JsonObject[], codeAsBackticks: boolean
 			const last = groups[groups.length - 1];
 			const onlySpace = pending.every(item => (item.t as string).trim().length === 0);
 			if (last && onlySpace && masked.endsWith(placeholder(groups.length - 1))) {
-				last.spans.push(...pending, span);
+				for (const space of pending) last.spans.push(space);
+				last.spans.push(span);
 				last.icon &&= hasToken(span, "icon");
 				pending = [];
 				continue;
@@ -163,11 +167,15 @@ export function maskSpans(spans: readonly JsonObject[], codeAsBackticks: boolean
 		pending.push(span);
 	}
 	flush();
-	return { masked, groups, gapStyles, copySpans, uniformStyle, codeStyle };
+	return { masked, groups, gapStyles, copySpans, uniformStyle, code };
 }
 
 /** Rebuilds spans from the Korean for a masked line. */
-export function rebuildSpans(korean: string, masked: MaskedSpans): JsonObject[] {
+export function rebuildSpans(korean: string, masked: MaskedSpans): JsonObject[] | undefined {
+	// Never lose, duplicate or invent a keycap, a link, or a run of code.
+	let seen = 0;
+	let used = 0;
+	let codeIndex = 0;
 	const out: JsonObject[] = [];
 	const fallbackStyle = masked.gapStyles.find(style => style !== undefined);
 	let gap = 0;
@@ -181,13 +189,16 @@ export function rebuildSpans(korean: string, masked: MaskedSpans): JsonObject[] 
 		if (nextIcon) text = text.replace(/\s+$/, "");
 		if (text.length === 0) return;
 		const style = styleOf(masked.gapStyles[Math.min(gap, masked.gapStyles.length - 1)] ?? fallbackStyle);
-		if (masked.codeStyle) {
+		if (masked.code) {
 			// Backticked runs in the Korean become code spans again.
 			const parts = text.split(/(`[^`]+`)/);
 			for (const part of parts) {
 				if (part.length === 0) continue;
-				if (part.startsWith("`") && part.endsWith("`") && part.length > 2) out.push({ t: part.slice(1, -1), ...masked.codeStyle });
-				else out.push({ t: part, ...style });
+				if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+					const original = masked.code[codeIndex++];
+					if (!original || original.t !== part.slice(1, -1)) return false;
+					out.push(original);
+				} else out.push({ t: part, ...style });
 			}
 			return;
 		}
@@ -195,17 +206,19 @@ export function rebuildSpans(korean: string, masked: MaskedSpans): JsonObject[] 
 	};
 	for (const char of korean) {
 		const index = placeholderIndex(char);
-		const group = index === undefined ? undefined : masked.groups[index];
-		if (!group) {
+		if (index === undefined) {
 			literal += char;
 			continue;
 		}
-		pushLiteral(group.icon);
-		out.push(...group.spans);
+		const group = masked.groups[index];
+		if (!group || (seen & (1 << index)) !== 0 || pushLiteral(group.icon) === false) return undefined;
+		seen |= 1 << index;
+		used++;
+		for (const span of group.spans) out.push(span);
 		previousIcon = group.icon;
-		gap = Math.min((index ?? 0) + 1, masked.gapStyles.length - 1);
+		gap = index + 1;
 	}
-	pushLiteral(false);
+	if (used !== masked.groups.length || pushLiteral(false) === false || codeIndex !== (masked.code?.length ?? 0)) return undefined;
 	return out;
 }
 
@@ -240,7 +253,9 @@ export function copyKey(props: Json | undefined): CopyKey {
 }
 
 /** The copy of a `text` child as one string, or undefined when it holds verbatim spans. */
-export function rowText(child: JsonObject): string | undefined {
+interface RowChild { k: string; p?: JsonObject; hidden?: boolean }
+
+function rowText(child: RowChild): string | undefined {
 	const props = isObject(child.p) ? child.p : undefined;
 	const text = props?.[copyKey(props)];
 	if (typeof text === "string") return text;
@@ -250,7 +265,7 @@ export function rowText(child: JsonObject): string | undefined {
 }
 
 /** Style of a text child's first span; undefined when its copy is a plain string. */
-export function firstSpanStyle(child: JsonObject): JsonObject | undefined {
+export function firstSpanStyle(child: RowChild): JsonObject | undefined {
 	const props = isObject(child.p) ? child.p : undefined;
 	const text = props?.[copyKey(props)];
 	return Array.isArray(text) && isObject(text[0]) && isSpan(text[0]) ? styleOf(text[0]) : undefined;
@@ -259,9 +274,9 @@ export function firstSpanStyle(child: JsonObject): JsonObject | undefined {
 /**
  * Masks a row whose sentence is split by keycap or chart nodes (`[kbd] to retry`, `Press [kbd] to begin`,
  * `Less [chart] More`).
- * `texts` gives each text child's current copy (omp's English), by child index.
+ * The children hold the original copy, never the translated text currently shown.
  */
-export function maskRow(children: readonly JsonObject[], texts: ReadonlyMap<number, string>): RowLine | undefined {
+export function maskRow(children: readonly RowChild[]): RowLine | undefined {
 	let from = 0;
 	let to = children.length;
 	while (from < to && ROW_EDGE_KINDS[children[from]!.k as string] === true) from++;
@@ -269,13 +284,17 @@ export function maskRow(children: readonly JsonObject[], texts: ReadonlyMap<numb
 	const groups: number[][] = [];
 	const gaps: number[][] = [[]];
 	const pieces: string[] = [];
+	let spaceOnly = true;
 	let style: JsonObject | undefined;
 	let hasCopy = false;
 	for (let index = from; index < to; index++) {
 		const child = children[index]!;
+		if (child.hidden || child.p?.hidden) return undefined;
 		if (ROW_HOLE_KINDS[child.k as string] === true) {
 			const last = groups[groups.length - 1];
-			if (last && gaps[groups.length]!.every(textIndex => (texts.get(textIndex) ?? "").trim().length === 0)) {
+			if (last && spaceOnly) {
+				// Spaces between consecutive keycaps belong to the group, not the following caption.
+				gaps[groups.length]!.length = 0;
 				last.push(index);
 				continue;
 			}
@@ -283,15 +302,20 @@ export function maskRow(children: readonly JsonObject[], texts: ReadonlyMap<numb
 			pieces.push(placeholder(groups.length));
 			groups.push([index]);
 			gaps.push([]);
+			spaceOnly = true;
 			continue;
 		}
 		if (child.k !== "text") return undefined;
-		const text = texts.get(index);
-		if (text === undefined) return undefined;
+		const text = rowText(child);
+		if (text === undefined || hasPlaceholder(text)) return undefined;
 		gaps[groups.length]!.push(index);
 		style ??= firstSpanStyle(child) ?? {};
 		if (/[A-Za-z]/.test(text)) hasCopy = true;
-		if (text.trim().length > 0) pieces.push(text.trim());
+		const trimmed = text.trim();
+		if (trimmed.length > 0) {
+			spaceOnly = false;
+			pieces.push(trimmed);
+		}
 	}
 	if (groups.length === 0 || !hasCopy) return undefined;
 	return { from, to, masked: pieces.join(" "), groups, gaps, style: style ?? {} };

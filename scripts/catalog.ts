@@ -2,13 +2,14 @@
  * Catalog maintenance.
  *
  *   bun scripts/catalog.ts check [file…] [--base <git-ref>]   validate translations (default: catalog/ko.json)
- *   bun scripts/catalog.ts coverage [--report out.md]          untranslated source strings
+ *   bun scripts/catalog.ts coverage [--base <git-ref>] [--report out.md] [--pr-report pr.md]
  *   bun scripts/catalog.ts slice --count N --out <dir>         split untranslated strings for translators
  *   bun scripts/catalog.ts merge <file…>                       add `{ en: ko }` maps to catalog/ko.json
  *   bun scripts/catalog.ts bump                                raise the catalog revision
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { SourceFile } from "./extract-omp.ts";
 
 const ROOT = path.join(import.meta.dir, "..");
@@ -20,7 +21,10 @@ const SKIP = path.join(ROOT, "catalog", "skip.json");
 
 interface SkipFile {
 	version: 1;
+	/** Extraction false positives, not shown in the UI. */
 	strings: string[];
+	/** Additional visible labels which should stay in English. */
+	keep?: string[];
 }
 
 interface OmpCatalog {
@@ -167,36 +171,66 @@ export function checkEntry(en: string, ko: string, glossary: Glossary): Finding[
 	return findings;
 }
 
-function readFlatOrCatalog(file: string): Record<string, string> {
-	const parsed = readJson<Record<string, unknown>>(file);
-	if (parsed.version === 1 && typeof parsed.strings === "object") {
-		const catalog = parsed as unknown as OmpCatalog;
-		return { ...catalog.strings, ...catalog.templates };
-	}
-	// A translator's output: `{ translations: { en: ko }, skip: [en] }`.
-	if (parsed.translations && typeof parsed.translations === "object") return parsed.translations as Record<string, string>;
-	const flat: Record<string, string> = {};
-	for (const key in parsed) if (typeof parsed[key] === "string") flat[key] = parsed[key];
-	return flat;
+function translations(value: unknown, file: string): Record<string, string> {
+	if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some(v => typeof v !== "string"))
+		throw new Error(`${file}: 원문과 번역은 문자열이어야 합니다`);
+	return value as Record<string, string>;
 }
 
-function gitShow(ref: string, file: string): string | undefined {
+function reviewList(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every(k => typeof k === "string");
+}
+
+function readReviews(ref?: string): SkipFile {
+	const skip = ref ? gitJson<SkipFile>(ref, SKIP) : readJson<SkipFile>(SKIP);
+	if (skip.version !== 1 || !reviewList(skip.strings) || (skip.keep !== undefined && !reviewList(skip.keep)))
+		throw new Error("skip.json: version은 1, strings와 keep은 문자열 배열이어야 합니다");
+	return skip;
+}
+
+function readBatch(file: string) {
+	const parsed = readJson<Record<string, unknown>>(file);
+	if (path.resolve(file) === OMP_CATALOG || (typeof parsed.version === "number" && "strings" in parsed)) {
+		const catalog = parsed as unknown as OmpCatalog;
+		if (catalog.version !== 1 || !Number.isSafeInteger(catalog.revision) || catalog.revision < 1)
+			throw new Error(`${file}: version은 1, revision은 양의 정수여야 합니다`);
+		if (catalog.values !== undefined) translations(catalog.values, file);
+		return { catalog, entries: { ...translations(catalog.strings, file), ...translations(catalog.templates ?? {}, file) } };
+	}
+	if (typeof parsed.translations === "object" || Array.isArray(parsed.skip) || Array.isArray(parsed.keep)) {
+		const { skip = [], keep = [], translations: map = {} } = parsed;
+		if (!reviewList(skip) || !reviewList(keep)) throw new Error(`${file}: skip과 keep은 문자열 배열이어야 합니다`);
+		const entries = translations(map, file);
+		const keys = new Set(Object.keys(entries).map(normalize));
+		for (const list of [skip, keep]) for (const en of list) {
+			const key = normalize(en);
+			if (keys.has(key)) throw new Error(`${file}: 번역·유지·제외 중복: ${en}`);
+			keys.add(key);
+		}
+		return { entries, skip, keep };
+	}
+	return { entries: translations(parsed, file) };
+}
+
+function gitJson<T>(ref: string, file: string): T {
 	const rel = path.relative(ROOT, file).replaceAll("\\", "/");
-	const result = Bun.spawnSync(["git", "show", `${ref}:${rel}`], { cwd: ROOT });
-	return result.exitCode === 0 ? result.stdout.toString() : undefined;
+	const result = Bun.spawnSync(["git", "show", "--end-of-options", `${ref}:${rel}`], { cwd: ROOT });
+	if (result.exitCode !== 0) throw new Error(`${ref}:${rel}: ${result.stderr.toString()}`);
+	return JSON.parse(result.stdout.toString()) as T;
 }
 
 function check(files: string[], base: string | undefined): number {
 	const glossary = readJson<Glossary>(GLOSSARY);
 	const targets = files.length > 0 ? files : [OMP_CATALOG];
 	let errors = 0;
-	let warnings = 0;
+	// Rows of text and keycap nodes cannot reorder the keycaps.
+	const rowKeys = new Set(
+		fs.existsSync(OMP_SOURCE) ? readJson<SourceFile>(OMP_SOURCE).strings.filter(entry => entry.contexts.includes("row")).map(entry => normalize(entry.en)) : [],
+	);
 	for (const file of targets) {
-		const parsed = readJson<Record<string, unknown>>(file);
-		const entries = readFlatOrCatalog(file);
+		const { entries, catalog } = readBatch(file);
 		const findings: Finding[] = [];
-		if (parsed.version === 1) {
-			const catalog = parsed as unknown as OmpCatalog;
+		if (catalog) {
 			for (const key in catalog.strings)
 				if (/\{\d+\}/.test(key)) findings.push({ level: "error", en: key, ko: catalog.strings[key]!, message: "자리표시자가 있으면 templates에 둡니다" });
 			for (const key in catalog.templates)
@@ -213,32 +247,27 @@ function check(files: string[], base: string | undefined): number {
 					findings.push({ level: "error", en: key, ko: catalog.templates[key]!, message: "세 글자 이상인 영어 낱말이 없는 템플릿은 무엇에나 맞습니다" });
 			}
 		}
-		// Rows of text and keycap nodes: the nodes cannot be reordered, so the keycaps keep their order.
-		const rowKeys = new Set(
-			fs.existsSync(OMP_SOURCE) ? readJson<SourceFile>(OMP_SOURCE).strings.filter(entry => entry.contexts.includes("row")).map(entry => entry.en) : [],
-		);
+		const seen = new Map<string, string>();
 		for (const en in entries) {
-			if (rowKeys.has(en)) {
+			const key = normalize(en);
+			if (seen.has(key) && seen.get(key) !== entries[en])
+				findings.push({ level: "error", en, ko: entries[en]!, message: "공백과 말줄임표를 정리하면 같은 원문에 다른 번역이 있습니다" });
+			seen.set(key, entries[en]!);
+			if (rowKeys.has(key)) {
 				const order = (entries[en]!.match(/\{\d+\}/g) ?? []).join("");
 				const expected = (en.match(/\{\d+\}/g) ?? []).join("");
 				if (order !== expected) findings.push({ level: "error", en, ko: entries[en]!, message: "키캡 노드 줄입니다: {n}을 원문 순서대로 두십시오" });
 			}
 			findings.push(...checkEntry(en, entries[en]!, glossary));
 		}
-		if (base && parsed.version === 1) {
-			const before = gitShow(base, file);
-			if (before !== undefined) {
-				const old = JSON.parse(before) as { revision?: number };
-				const now = parsed as { revision?: number };
-				const changed = JSON.stringify({ ...old, revision: 0 }) !== JSON.stringify({ ...parsed, revision: 0 });
-				if (changed && !((now.revision ?? 0) > (old.revision ?? 0)))
-					findings.push({ level: "error", en: "(revision)", ko: String(now.revision), message: `내용이 바뀌었으니 revision을 ${old.revision}보다 올립니다 (bun scripts/catalog.ts bump)` });
-			}
+		if (base && catalog) {
+			const old = gitJson<OmpCatalog>(base, file);
+			if (catalog.revision < old.revision || (catalog.revision === old.revision && JSON.stringify(old) !== JSON.stringify(catalog)))
+				findings.push({ level: "error", en: "(revision)", ko: String(catalog.revision), message: `revision을 ${old.revision}보다 올립니다 (bun scripts/catalog.ts bump)` });
 		}
 		const rel = path.relative(ROOT, file);
 		for (const finding of findings) {
 			if (finding.level === "error") errors++;
-			else warnings++;
 			console.log(`${finding.level === "error" ? "오류" : "경고"} ${rel}: ${finding.message}\n  en: ${JSON.stringify(finding.en)}\n  ko: ${JSON.stringify(finding.ko)}`);
 		}
 		console.log(`${rel}: 항목 ${Object.keys(entries).length}개, 오류 ${findings.filter(f => f.level === "error").length}, 경고 ${findings.filter(f => f.level === "warning").length}`);
@@ -249,40 +278,119 @@ function check(files: string[], base: string | undefined): number {
 /** The runtime's lookup key: trimmed, with a trailing `...` read as `…`. */
 const normalize = (text: string): string => text.trim().replace(/\.\.\.$/, "…");
 
-function untranslated(): SourceFile["strings"] {
-	const source = readJson<SourceFile>(OMP_SOURCE);
-	const catalog = readJson<OmpCatalog>(OMP_CATALOG);
-	const glossary = readJson<Glossary>(GLOSSARY);
-	const have = new Set([...Object.keys(catalog.strings), ...Object.keys(catalog.templates)].map(normalize));
-	const skip = new Set(readJson<SkipFile>(SKIP).strings);
-	return source.strings.filter(entry => !have.has(normalize(entry.en)) && !skip.has(entry.en) && !glossary.untranslated.includes(entry.en));
+export function classify(source: SourceFile, catalog: Pick<OmpCatalog, "strings" | "templates">, skip: SkipFile, glossary: Pick<Glossary, "keep" | "untranslated">) {
+	const translated = new Set([...Object.keys(catalog.strings), ...Object.keys(catalog.templates)].map(normalize));
+	const kept = new Set([...glossary.untranslated, ...glossary.keep, ...(skip.keep ?? [])].map(normalize));
+	const skipped = new Set(skip.strings.map(normalize));
+	const result = { omp: source.omp, total: source.strings.length, translated: 0, kept: 0, skipped: 0, missing: [] as SourceFile["strings"] };
+	for (const entry of source.strings) {
+		const key = normalize(entry.en);
+		if (translated.has(key)) result.translated++;
+		else if (kept.has(key)) result.kept++;
+		else if (skipped.has(key)) result.skipped++;
+		else result.missing.push(entry);
+	}
+	return result;
 }
 
-function coverage(report: string | undefined): void {
-	const source = readJson<SourceFile>(OMP_SOURCE);
-	const missing = untranslated();
-	const done = source.strings.length - missing.length;
-	const lines = [
-		`## omp ${source.omp}`,
-		"",
-		`번역: ${done} / ${source.strings.length} (${((done / source.strings.length) * 100).toFixed(1)}%), 남은 문구 ${missing.length}개`,
-		"",
-	];
+export interface Coverage {
+	omp: string;
+	total: number;
+	translated: number;
+	kept: number;
+	skipped: number;
+	missing: SourceFile["strings"];
+}
+
+export interface Delta {
+	added: number;
+	removed: number;
+	changed: number;
+}
+
+function loadCoverage(ref?: string) {
+	const read = <T>(file: string) => ref ? gitJson<T>(ref, file) : readJson<T>(file);
+	const source = read<SourceFile>(OMP_SOURCE);
+	return { source, counts: classify(source, read<OmpCatalog>(OMP_CATALOG), readReviews(ref), read<Glossary>(GLOSSARY)) };
+}
+
+/** The extractor sorts files and contexts. A new context (especially `row`) can change translation requirements. */
+export function sourceDelta(before: SourceFile, after: SourceFile) {
+	const old = new Map(before.strings.map(entry => [entry.en, entry]));
+	let added = 0;
+	let changed = 0;
+	for (const entry of after.strings) {
+		const previous = old.get(entry.en);
+		if (!previous) added++;
+		else if (!isDeepStrictEqual(previous, entry)) changed++;
+		old.delete(entry.en);
+	}
+	return { added, removed: old.size, changed };
+}
+
+export function summary(current: Coverage, before?: Coverage, delta?: Delta): string {
+	const count = (value: number, old?: number) => old === undefined ? String(value) : `${value} (${value > old ? "+" : ""}${value - old})`;
+	const target = current.translated + current.missing.length;
+	const rate = target ? `${(current.translated / target * 100).toFixed(1)}%` : "대상 없음";
+	const lines = [`## omp ${current.omp}`, ""];
+	if (before && delta) lines.push(`omp ${before.omp} 대비 원문 추가 ${delta.added}개, 삭제 ${delta.removed}개, 사용 위치·맥락 변경 ${delta.changed}개`, "");
+	lines.push(
+		`전체 ${count(current.total, before?.total)} · 번역 ${count(current.translated, before?.translated)} · 원문 유지 ${count(current.kept, before?.kept)} · 비 UI 제외 ${count(current.skipped, before?.skipped)} · 미번역 ${count(current.missing.length, before?.missing.length)}`,
+		"", `번역 대상 중 완료: ${current.translated} / ${target} (${rate})`,
+	);
+	return lines.join("\n");
+}
+
+const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** Keep complete entries and balanced tags, including when the limit falls inside a UTF-8 sequence. */
+export function formatReport(header: string, missing: SourceFile["strings"], limit = Infinity): string {
 	const byFile = new Map<string, string[]>();
 	for (const entry of missing) {
 		const file = entry.files[0]!;
-		byFile.set(file, [...(byFile.get(file) ?? []), entry.en]);
+		let strings = byFile.get(file);
+		if (!strings) byFile.set(file, strings = []);
+		strings.push(entry.en);
 	}
-	for (const [file, strings] of [...byFile].sort()) {
-		lines.push(`<details><summary>${file} (${strings.length})</summary>`, "", ...strings.map(text => `- \`${text.replaceAll("`", "'")}\``), "", "</details>");
+	const more = "\n나머지 미번역 문구는 `bun scripts/catalog.ts coverage --report coverage.md`로 확인하십시오.\n";
+	const close = "\n</details>\n";
+	const lines = [`${header}\n`];
+	let left = limit - Buffer.byteLength(lines[0]!) - Buffer.byteLength(more);
+	for (const file of [...byFile.keys()].sort()) {
+		const strings = byFile.get(file)!;
+		const open = `\n<details><summary>${html(file)} (${strings.length})</summary>\n\n`;
+		left -= Buffer.byteLength(open) + Buffer.byteLength(close);
+		let started = false;
+		for (const text of strings) {
+			const row = `- <code>${html(text).replaceAll("\n", "\\n")}</code>\n`;
+			left -= Buffer.byteLength(row);
+			if (left < 0) return lines.join("") + (started ? close : "") + more;
+			if (!started) lines.push(open);
+			started = true;
+			lines.push(row);
+		}
+		lines.push(close);
 	}
-	const text = `${lines.join("\n")}\n`;
-	if (report) fs.writeFileSync(report, text);
-	console.log(lines.slice(0, 3).join("\n"));
+	return lines.join("");
+}
+
+function coverage(base?: string, report?: string, prReport?: string): void {
+	const { source, counts } = loadCoverage();
+	const before = base ? loadCoverage(base) : undefined;
+	const delta = before && sourceDelta(before.source, source);
+	const header = summary(counts, before?.counts, delta);
+	console.log(header);
+	if (report) fs.writeFileSync(report, formatReport(header, counts.missing));
+	if (prReport) {
+		const help = "번역은 `bun scripts/catalog.ts merge`로 합치십시오. 영어로 둘 화면 문구는 `keep`, 화면에 나오지 않는 문구는 `skip`으로 분류하십시오.";
+		fs.writeFileSync(prReport, formatReport(`${header}\n\n${help}`, counts.missing, 60_000));
+		if (delta && process.env.GITHUB_OUTPUT)
+			fs.appendFileSync(process.env.GITHUB_OUTPUT, `changed=${delta.added + delta.removed + delta.changed > 0}\n`);
+	}
 }
 
 function slice(count: number, outDir: string): void {
-	const missing = untranslated().sort((a, b) => (a.files[0]! < b.files[0]! ? -1 : a.files[0]! > b.files[0]! ? 1 : 0));
+	const missing = loadCoverage().counts.missing.sort((a, b) => (a.files[0]! < b.files[0]! ? -1 : a.files[0]! > b.files[0]! ? 1 : 0));
 	fs.mkdirSync(outDir, { recursive: true });
 	const size = Math.ceil(missing.length / count);
 	for (let i = 0; i < count; i++) {
@@ -301,12 +409,21 @@ function nextRevision(current: number): number {
 
 function merge(files: string[]): void {
 	const catalog = readJson<OmpCatalog>(OMP_CATALOG);
-	const skip = new Set(readJson<SkipFile>(SKIP).strings);
+	const reviewed = readReviews();
+	const skip = new Set(reviewed.strings);
+	const keep = new Set(reviewed.keep);
 	let added = 0;
 	for (const file of files) {
-		const skipped = readJson<{ skip?: unknown }>(file).skip;
-		if (Array.isArray(skipped)) for (const en of skipped) if (typeof en === "string") skip.add(en);
-		const entries = readFlatOrCatalog(file);
+		const batch = readBatch(file);
+		for (const en of batch.skip ?? []) {
+			keep.delete(en);
+			skip.add(en);
+		}
+		for (const en of batch.keep ?? []) {
+			skip.delete(en);
+			keep.add(en);
+		}
+		const entries = batch.entries;
 		for (const en in entries) {
 			const target = /\{\d+\}/.test(en) ? catalog.templates : catalog.strings;
 			if (target[en] === undefined) added++;
@@ -315,9 +432,10 @@ function merge(files: string[]): void {
 	}
 	catalog.revision = nextRevision(catalog.revision ?? 0);
 	writeOmpCatalog(catalog);
-	for (const en of [...skip]) if (catalog.strings[en] !== undefined || catalog.templates[en] !== undefined) skip.delete(en);
-	writeJson(SKIP, { version: 1, strings: [...skip].sort() });
-	console.log(`${added}개 추가, 제외 ${skip.size}개, revision ${catalog.revision}`);
+	const translated = new Set([...Object.keys(catalog.strings), ...Object.keys(catalog.templates)].map(normalize));
+	for (const list of [skip, keep]) for (const en of list) if (translated.has(normalize(en))) list.delete(en);
+	writeJson(SKIP, { version: 1, strings: [...skip].sort(), keep: [...keep].sort() });
+	console.log(`${added}개 추가, 원문 유지 ${keep.size}개, 제외 ${skip.size}개, revision ${catalog.revision}`);
 }
 
 function bump(): void {
@@ -342,7 +460,7 @@ if (import.meta.main) {
 			process.exit(check(rest, base));
 		}
 		case "coverage":
-			coverage(option("--report"));
+			coverage(option("--base"), option("--report"), option("--pr-report"));
 			break;
 		case "slice":
 			slice(Number(option("--count") ?? "8"), option("--out") ?? path.join(ROOT, "work"));

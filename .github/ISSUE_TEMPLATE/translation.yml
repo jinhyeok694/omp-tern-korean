@@ -1,0 +1,31 @@
+name: 번역 또는 화면 문제
+description: 영어로 남은 문구, 잘못된 번역, 화면 깨짐, 설치·업데이트 오류를 알려 주십시오.
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: 실행 환경
+      description: 운영체제, omp 및 Tern 버전, 플러그인 버전과 /ko에 표시되는 카탈로그 revision을 적어 주십시오.
+    validations:
+      required: true
+  - type: dropdown
+    id: renderer
+    attributes:
+      label: 화면 종류
+      options:
+        - Tern 네이티브 화면
+        - Tern 텍스트 모드
+        - 일반 터미널
+        - 알 수 없음
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법 및 실제 결과
+      description: 어떤 명령이나 화면에서 문제가 발생했습니까? 원문과 표시된 번역, 원하는 결과를 함께 적어 주십시오.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 추가 정보
+      description: 스크린샷이나 /ko 결과에서 대화·사용자명·경로·키를 가려 주십시오. 원본 프레임 덤프와 인증 파일은 첨부하지 마십시오.

@@ -30,14 +30,17 @@ interface Shared {
 	translator?: FrameTranslator;
 	originalSend?: Send;
 	sendWrapper?: Send;
+	stopWatching?: () => void;
+	captureTimer?: NodeJS.Timeout;
 	frames: number;
 	translatedFrames: number;
 	totalMs: number;
 	lastError?: string;
 	/** Original UI text of settings this extension translated. */
-	settings: Map<object, { label: string; description: string }>;
+	settings: Map<object, { label: PropertyDescriptor; description: PropertyDescriptor }>;
 	/** Original description properties of slash commands this extension translated. */
 	slash: Map<object, PropertyDescriptor>;
+	liveDescriptions: Map<object, PropertyDescriptor>;
 	update?: Promise<UpdateResult>;
 	updateResult?: UpdateResult;
 	ternLink?: Promise<TernLinkResult>;
@@ -51,12 +54,13 @@ const shared: Shared = ((globalThis as Record<symbol, Shared | undefined>)[Symbo
 	totalMs: 0,
 	settings: new Map(),
 	slash: new Map(),
+	liveDescriptions: new Map(),
 });
 
 const IN_TERN = process.env.TERM_PROGRAM === "tern" || process.env.TERN_PANE !== undefined;
 /** Catalog building: a JSON file that collects UI strings without a translation. */
 const CAPTURE_FILE = process.env.OMP_KO_CAPTURE;
-/** Debugging: a file that receives every frame and close omp sends, before translation, as `verb<TAB>body` lines. */
+/** Debugging: a file that receives every open, frame and close omp sends, before translation, as `verb<TAB>body` lines. */
 const DUMP_FILE = process.env.OMP_KO_DUMP;
 /** `0` turns the daily catalog download off; `OMP_KO_CATALOG_URL` points it elsewhere. */
 const UPDATES = process.env.OMP_KO_UPDATE !== "0";
@@ -103,7 +107,8 @@ function installSendHook(): boolean {
 	const original = shared.originalSend;
 	const translator = shared.translator!;
 	shared.sendWrapper = function (this: unknown, verb, body, params) {
-		if (shared.enabled && (verb === "f" || verb === "x") && typeof body === "string") {
+		// Even while disabled, retain node kinds and close surfaces for later incremental edits.
+		if ((verb === "f" || verb === "x" || verb === "o") && typeof body === "string") {
 			if (DUMP_FILE) {
 				try {
 					fs.appendFileSync(DUMP_FILE, `${verb}\t${body}\n`);
@@ -115,12 +120,12 @@ function installSendHook(): boolean {
 				if (verb === "f") shared.frames++;
 				if (rewritten !== undefined) {
 					body = rewritten;
-					shared.translatedFrames++;
+					if (verb === "f" && shared.enabled) shared.translatedFrames++;
 				}
 			} catch (err) {
 				shared.lastError = err instanceof Error ? (err.stack ?? err.message) : String(err);
 			}
-			shared.totalMs += performance.now() - started;
+			if (verb === "f") shared.totalMs += performance.now() - started;
 		}
 		return original.call(this, verb, body, params);
 	};
@@ -130,6 +135,7 @@ function installSendHook(): boolean {
 
 // ─── Other terminals: data omp renders itself ──────────────────────────────
 
+const tui = await import("@oh-my-pi/pi-tui").catch(() => undefined);
 const registry = await import("@oh-my-pi/pi-coding-agent/config/registry").catch(() => undefined);
 const slashRegistry = await import("@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry").catch(() => undefined);
 
@@ -139,39 +145,63 @@ function translateSettings(): number {
 		// omp's settings UI metadata; only these two string fields are read and replaced.
 		const ui = setting.ui as { label?: unknown; description?: unknown } | undefined;
 		if (!ui || typeof ui.label !== "string" || typeof ui.description !== "string") continue;
-		const saved = shared.settings.get(ui) ?? { label: ui.label, description: ui.description };
-		const label = translate(saved.label);
-		const description = translate(saved.description);
-		if (label === undefined && description === undefined) continue;
-		shared.settings.set(ui, saved);
-		ui.label = label ?? saved.label;
-		ui.description = description ?? saved.description;
+		if (shared.settings.has(ui)) continue;
+		const label = Object.getOwnPropertyDescriptor(ui, "label");
+		const description = Object.getOwnPropertyDescriptor(ui, "description");
+		if (!label?.configurable || !description?.configurable) continue;
+		// Several descriptions are getter-only and depend on current key bindings.
+		shared.settings.set(ui, { label, description });
+		Object.defineProperties(ui, {
+			label: translatedProperty(ui, label),
+			description: translatedProperty(ui, description),
+		});
 		count++;
 	}
 	return count;
 }
 
 function restoreSettings(): void {
-	for (const [ui, saved] of shared.settings) Object.assign(ui, saved);
+	for (const [ui, saved] of shared.settings) Object.defineProperties(ui, saved);
 	shared.settings.clear();
 }
 
-/** Puts a translating getter on `description`, keeping omp's own value (or getter) underneath. */
-function translateDescription(target: object): boolean {
-	const own = Object.getOwnPropertyDescriptor(target, "description");
-	if (!own?.configurable) return false;
-	const original = shared.slash.get(target) ?? own;
-	const read = (): unknown => (original.get ? original.get.call(target) : original.value);
-	shared.slash.set(target, original);
-	Object.defineProperty(target, "description", {
+function translatedProperty(target: object, original: PropertyDescriptor): PropertyDescriptor {
+	return {
 		configurable: true,
 		enumerable: original.enumerable,
 		get() {
-			const value = read();
+			const value = original.get ? original.get.call(target) : original.value;
 			return typeof value === "string" ? (translate(value) ?? value) : value;
 		},
-	});
+	};
+}
+
+function translateDescription(target: object): boolean {
+	const original = Object.getOwnPropertyDescriptor(target, "description");
+	if (!original?.configurable || shared.slash.has(target)) return false;
+	shared.slash.set(target, original);
+	Object.defineProperty(target, "description", translatedProperty(target, original));
 	return true;
+}
+
+// omp copies command descriptions when it builds the picker, but calls this method on
+// each input. Read through the registry even for static rows so /ko off takes effect.
+function installLiveDescriptions(): void {
+	for (const [def, original] of shared.liveDescriptions) Object.defineProperty(def, "getTuiAutocompleteDescription", original);
+	shared.liveDescriptions.clear();
+	for (const def of slashRegistry?.BUILTIN_SLASH_COMMAND_DEFS ?? []) {
+		const original = Object.getOwnPropertyDescriptor(def, "getTuiAutocompleteDescription");
+		if (!original?.configurable || !("value" in original)) continue;
+		shared.liveDescriptions.set(def, original);
+		Object.defineProperty(def, "getTuiAutocompleteDescription", {
+			...original,
+			value(runtime: unknown) {
+				const live = original.value?.call(def, runtime);
+				if (live == null) return def.description;
+				return native && TspConnection ? live : (translate(live) ?? live);
+			},
+		});
+	}
 }
 
 function translateSlashCommands(): number {
@@ -190,21 +220,49 @@ function restoreSlashCommands(): void {
 	shared.slash.clear();
 }
 
+// A Tern pane may be rendering plain text (TERN_TSP=0, PI_TUI_NATIVE=0 or a failed hello).
+// Watch the renderer itself; TERM_PROGRAM is only relevant to the independent font plugin.
+let native = false;
+let settingsCount = 0;
+let slashCount = 0;
+function syncRegistry(): void {
+	restoreSettings();
+	restoreSlashCommands();
+	const patch = shared.enabled && !(native && TspConnection);
+	settingsCount = patch ? translateSettings() : 0;
+	slashCount = patch ? translateSlashCommands() : 0;
+}
+
+function watchRenderer(): void {
+	shared.stopWatching?.();
+	if (tui?.nativeRendering && tui.createRoot && tui.effect && tui.untrack) {
+		shared.stopWatching = tui.createRoot(dispose => {
+			tui.effect(() => {
+				native = tui.nativeRendering();
+				tui.untrack(syncRegistry);
+			});
+			return dispose;
+		});
+	} else {
+		native = IN_TERN && process.env.TERN_TSP !== "0" && process.env.PI_TUI_NATIVE !== "0";
+		syncRegistry();
+	}
+}
+
 /** Switches to another catalog; the frame translator reads it on its next lookup. */
 function useCatalog(file: CatalogFile, source: "bundled" | "downloaded"): void {
 	catalog = createCatalog(file, CAPTURE_FILE !== undefined);
 	catalogSource = source;
 	catalogError = undefined;
-	if (!IN_TERN && shared.enabled) translateSettings();
 }
 
 // ─── Capture of untranslated strings (catalog building) ────────────────────
 
-let captureTimer: NodeJS.Timeout | undefined;
 function startCapture(): void {
-	if (!CAPTURE_FILE || captureTimer) return;
+	clearInterval(shared.captureTimer);
+	if (!CAPTURE_FILE) return;
 	let written = 0;
-	captureTimer = setInterval(() => {
+	shared.captureTimer = setInterval(() => {
 		const misses = catalog?.misses;
 		if (!misses || misses.size === written) return;
 		written = misses.size;
@@ -212,7 +270,7 @@ function startCapture(): void {
 			fs.writeFileSync(CAPTURE_FILE, `${JSON.stringify([...misses].sort(), null, "\t")}\n`);
 		} catch {}
 	}, 2000);
-	captureTimer.unref?.();
+	shared.captureTimer.unref?.();
 }
 
 // ─── Status ────────────────────────────────────────────────────────────────
@@ -269,18 +327,19 @@ export default function ompTernKorean(pi: ExtensionAPI): void {
 	if (cached && cached.revision > (catalog?.revision ?? -1)) useCatalog(cached, "downloaded");
 
 	const tsp = installSendHook();
-	const settingsCount = IN_TERN ? 0 : translateSettings();
-	const slashCount = IN_TERN ? 0 : translateSlashCommands();
+	installLiveDescriptions();
+	watchRenderer();
 	startCapture();
 
 	const startUpdate = (intervalMs?: number): Promise<UpdateResult> => {
 		shared.updateResult = undefined;
-		shared.update = checkForUpdate({ url: CATALOG_URL, cacheDir, currentRevision: catalog?.revision ?? 0, intervalMs }).then(result => {
-			shared.updateResult = result;
-			if (result.status === "updated") useCatalog(result.catalog, "downloaded");
+		const request: Promise<UpdateResult> = checkForUpdate({ url: CATALOG_URL, cacheDir, currentRevision: catalog?.revision ?? 0, intervalMs }).then(result => {
+			if (shared.update === request) shared.updateResult = result;
+			if (result.status === "updated" && result.catalog.revision > (catalog?.revision ?? 0)) useCatalog(result.catalog, "downloaded");
 			return result;
 		});
-		return shared.update;
+		shared.update = request;
+		return request;
 	};
 
 	// Session titles and recaps are generated text omp shows in its UI: ask for them in Korean.
@@ -299,24 +358,19 @@ export default function ompTernKorean(pi: ExtensionAPI): void {
 
 	const setEnabled = (enabled: boolean, ctx: ExtensionContext): void => {
 		shared.enabled = enabled;
-		if (!IN_TERN) {
-			if (enabled) {
-				translateSettings();
-				translateSlashCommands();
-			} else {
-				restoreSettings();
-				restoreSlashCommands();
-			}
-		}
+		syncRegistry();
 		ctx.ui.notify(enabled ? "한국어 번역을 켰습니다." : "한국어 번역을 껐습니다.", "info");
 	};
 
 	// A shortcut also makes omp load this extension before the first frame instead of after the
 	// composer accepts input, so the startup screen is translated too.
-	pi.registerShortcut("ctrl+alt+k", {
+	const toggle = {
 		description: "한국어 번역 켜기/끄기",
-		handler: ctx => setEnabled(!shared.enabled, ctx),
-	});
+		handler: (ctx: ExtensionContext) => setEnabled(!shared.enabled, ctx),
+	};
+	pi.registerShortcut("ctrl+alt+k", toggle);
+	// Tern on Windows forwards physical Ctrl+Alt+K as CSI 107;11u (Alt+Super+K).
+	if (IN_TERN && process.platform === "win32") pi.registerShortcut("alt+super+k", toggle);
 
 	pi.registerCommand("ko", {
 		description: "한국어 번역 상태를 보거나 켜고 끄거나 새 번역을 받습니다 (status | on | off | update)",
@@ -335,6 +389,10 @@ export default function ompTernKorean(pi: ExtensionAPI): void {
 				ctx.ui.notify(`번역 업데이트: ${describeUpdate()}`, "info");
 				return;
 			}
+			const frameStatus = !shared.enabled ? "동작 안 함 (번역 꺼짐)"
+				: !native ? "동작 안 함 (텍스트 렌더러 사용 중)"
+				: !tsp ? "동작 안 함 (훅이 없어 설정과 슬래시 명령만 번역 중)"
+				: "동작 중";
 			const average = shared.frames === 0 ? 0 : shared.totalMs / shared.frames;
 			const lines = [
 				`상태: ${shared.enabled ? "켜짐" : "꺼짐"}`,
@@ -342,10 +400,10 @@ export default function ompTernKorean(pi: ExtensionAPI): void {
 					? `카탈로그: ${catalog.size}개 항목, revision ${catalog.revision} (${catalogSource === "bundled" ? "플러그인에 포함된 것" : "내려받은 것"})`
 					: `카탈로그: 불러오지 못했습니다 (${catalogError})`,
 				`번역 업데이트: ${describeUpdate()}`,
-				`Tern 프레임 번역: ${tsp ? "동작 중" : "꺼짐 (대상이 없습니다)"}, 프레임 ${shared.frames}개 중 ${shared.translatedFrames}개 번역, 평균 ${average.toFixed(3)} ms`,
+				`Tern 프레임 번역: ${frameStatus}, 프레임 ${shared.frames}개 중 ${shared.translatedFrames}개 번역, 평균 ${average.toFixed(3)} ms`,
 				`Tern 플러그인: ${describeTernLink()}`,
-				`세션 제목·요약: ${KOREAN_PROMPTS ? "한국어로 요청합니다" : "꺼짐 (OMP_KO_PROMPTS=0)"}`,
-				`설정·슬래시 명령: ${IN_TERN ? "Tern에서는 프레임에서 번역합니다" : `설정 ${settingsCount}개, 슬래시 명령 ${slashCount}개`}`,
+				`세션 제목·요약: ${!shared.enabled ? "꺼짐 (번역 꺼짐)" : KOREAN_PROMPTS ? "한국어로 요청합니다" : "꺼짐 (OMP_KO_PROMPTS=0)"}`,
+				`설정·슬래시 명령: ${shared.enabled && native && tsp ? "Tern에서는 프레임에서 번역합니다" : `설정 ${settingsCount}개, 슬래시 명령 ${slashCount}개`}`,
 			];
 			if (shared.lastError) lines.push(`마지막 오류: ${shared.lastError.split("\n")[0]}`);
 			// Tern's toast flows lines into one paragraph; separators keep the fields apart.

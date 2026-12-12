@@ -138,6 +138,51 @@ describe("rows of text and keycap nodes", () => {
 	const kbd = (id: string, key: string): Node => ({ id, k: "kbd", p: { keys: [key] } });
 	const row = (children: Node[]): Node => ({ id: "r", k: "row", c: children });
 
+	test("disabled edits remove synthetic copy; partial updates can translate the row again", () => {
+		const translate = (text: string) => catalog.translate(text);
+		const t = new FrameTranslator(translate);
+		run(t, [["add", "r", "main", null, row([kbd("k", "f5"), textNode("t", "to quit")])]]);
+		t.setTranslate(() => undefined);
+		expect(run(t, [["splice", "t", 3, 4, "re"]], 2)).toEqual([
+			["del", "r~ko0"], ["set", "t", { hidden: false, text: "to re" }],
+		]);
+		t.setTranslate(translate);
+		expect(run(t, [["text", "t", "append", "try"]], 3).at(-1)).toEqual(["set", "t", { text: "키로 다시 시도", hidden: false }]);
+		const redraw = run(t, [["set", "t", { text: [{ t: "to quit", s: "em" }] }]], 4);
+		expect(redraw).toContainEqual(["add", "r~ko0", "r", "k", { id: "r~ko0", k: "text", p: { spans: [{ t: "끝내려면", s: "em" }] } }]);
+		const verbatim = [{ t: "Close", s: "mono" }];
+		expect(run(t, [["set", "t", { text: verbatim }]], 5)).toEqual([
+			["del", "r~ko0"], ["set", "t", { hidden: false, text: verbatim }],
+		]);
+	});
+
+	test("an incrementally built row follows keycaps moved out, back and deleted", () => {
+		const t = new FrameTranslator(text => text === "to quit" ? undefined : catalog.translate(text));
+		run(t, [["add", "r", "main", null, row([textNode("t", "to quit")])]]);
+		const insert = run(t, [["add", "k", "r", "t", kbd("k", "enter")]], 2);
+		expect(insert).toContainEqual(["set", "t", { text: "키를 누르십시오", hidden: false }]);
+		expect(insert).toContainEqual(["add", "r~ko0", "r", "k", { id: "r~ko0", k: "text", p: { spans: [{ t: "끝내려면" }] } }]);
+		const moved = run(t, [["move", "k", "main", null]], 3);
+		expect(moved).toContainEqual(["del", "r~ko0"]);
+		expect(moved).toContainEqual(["set", "t", { text: "to quit", hidden: false }]);
+		expect(run(t, [["move", "k", "r", "t"]], 4)).toContainEqual(["set", "t", { text: "키를 누르십시오", hidden: false }]);
+		expect(run(t, [["del", "k"]], 5)).toContainEqual(["del", "r~ko0"]);
+		expect(run(t, [["set", "t", { text: "Close" }]], 6)).toEqual([["set", "t", { text: "닫기" }]]);
+	});
+
+	test("a malformed translation cannot replace, repeat or lose a protected span", () => {
+		for (const bad of ["잘못된 번역", "두 번 \ufdd0 \ufdd0", "다른 값 \ufdd1"]) {
+			const t = new FrameTranslator(text => text === "Press \ufdd0" ? bad : undefined);
+			const spans = [{ t: "Press " }, { t: "Close", href: "Close" }];
+			const add = ["add", "x", "main", null, textNode("x", spans)];
+			expect(run(t, [add])).toEqual([add]);
+		}
+		const t = new FrameTranslator(text => text.includes("`--until`") ? "`--other`로 변경" : undefined);
+		const span = { t: "--until", s: "code", fg: "#ffcc33" };
+		const add = ["add", "x", "main", null, textNode("x", [{ t: "Gate it with " }, span, { t: "." }])];
+		expect(run(t, [add])).toEqual([add]);
+	});
+
 	test("the Korean is spread over the row's text nodes around the keycaps", () => {
 		const translator = new FrameTranslator(text => catalog.translate(text));
 		const [op] = run(translator, [["add", "r", "main", null, row([textNode("t1", [{ t: "Press", s: "muted" }]), kbd("k", "enter"), textNode("t2", [{ t: "to begin", s: "muted" }])])]]);

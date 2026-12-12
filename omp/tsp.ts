@@ -1,172 +1,150 @@
-/**
- * Translation of omp's native Tern UI at the Tern Surface Protocol boundary.
- *
- * In Tern, omp draws by sending TSP messages. Verb `f` carries a frame: `{ sf, s, ops }`, where
- * ops add nodes, set props and edit text. This module rewrites the UI copy inside a frame's body
- * before omp encodes it. It depends on the public wire protocol only, not on omp's components, so
- * it keeps working when omp moves them around.
- */
-
+/** Translate omp's native UI before TspConnection encodes and chunks a frame. */
 import {
-	type CopyKey,
 	copyKey,
 	firstSpanStyle,
 	isObject,
 	isSpan,
 	isVerbatimSpan,
 	type JsonObject,
-	type MaskedSpans,
 	maskRow,
 	maskSpans,
-	type RowLine,
 	rebuildSpans,
-	rowText,
 	showPlaceholders,
 	splitRowKorean,
 } from "./sequence.ts";
 
-/** Role of the text node holding a failed request's message in omp's error card. */
-const ERROR_MESSAGE_ROLE = "omp.error.message";
-
-/** Returns the Korean for one UI string, or undefined to keep it. */
+type Json = null | boolean | number | string | Json[] | JsonObject;
 export type Translate = (text: string) => string | undefined;
-
-/** Node kinds whose `text` prop is content (conversation, code, terminal output, user input). */
-const CONTENT_KINDS: Record<string, true> = {
-	md: true,
-	doc: true,
-	code: true,
-	ansi: true,
-	diff: true,
-	math: true,
-	editor: true,
-	input: true,
-	json: true,
-	media: true,
-	image: true,
-};
-
-/** Node kinds whose `text` prop is a keycap or a glyph: kept verbatim. */
-const VERBATIM_TEXT_KINDS: Record<string, true> = { kbd: true, icon: true, spinner: true };
-
-/** Whether a node's `text` prop is UI copy: a text line, a button's label, a chip. */
-function isCopyKind(kind: string): boolean {
-	return kind !== "" && CONTENT_KINDS[kind] !== true && VERBATIM_TEXT_KINDS[kind] !== true;
-}
-
-/**
- * Props that never hold UI copy: identifiers, machine values, styling tokens, key names,
- * links, user content and query text. `text` is decided by node kind instead, and is copy
- * inside nested objects (badges, chips, confirm prompts).
- */
-const DENY_PROPS: Record<string, true> = {
-	id: true,
-	key: true,
-	// Tool, agent, icon and file names; a shell call's command and output; a document's comments.
-	name: true,
-	presentation: true,
-	cwd: true,
-	comments: true,
-	role: true,
-	tone: true,
-	icon: true,
-	href: true,
-	src: true,
-	url: true,
-	path: true,
-	act: true,
-	action: true,
-	// The common `actions` prop names gesture actions; a picker's `actions` list holds labelled buttons.
-	click: true,
-	dblclick: true,
-	menu: true,
-	mode: true,
-	value: true,
-	values: true,
-	s: true,
-	fx: true,
-	lang: true,
-	token: true,
-	dot: true,
-	scope: true,
-	tab: true,
-	active: true,
-	selected: true,
-	page: true,
-	filter: true,
-	query: true,
-	target: true,
-	keys: true,
-	noun: true,
-	draft: true,
-	mark: true,
-	variant: true,
-	style: true,
-	status: true,
-	state: true,
-	focus: true,
-};
-
-/** A value shaped like a machine setting: one word starting lowercase (`none`, `top-band`, `select`). */
-const ENUM_VALUE = /^[a-z][a-zA-Z0-9_-]*$/;
-
-/**
- * Fields whose value is copy even when it is one lowercase word (a `current` badge, a kv row's
- * `pending`): a nested object's `text`, `label` or `title`, a kv row's value `v`, a `facts` value,
- * an item of a text array (key `""`).
- */
-const COPY_FIELDS: Record<string, true> = { "": true, text: true, label: true, title: true, v: true, fact: true };
-
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-
-/** Called for every UI text unit with omp's text and what is shown; placeholders appear as `{n}`. */
+/** Called for UI copy only, with placeholders shown as `{n}`. */
 export type Observe = (before: string, after: string) => void;
 
-interface NodeState {
-	kind: string;
-	/** omp's untranslated text, kept only for nodes whose `text` this module translated. */
-	original?: string;
-	/** The row whose sentence this text node is part of. */
-	row?: RowState;
+// TSP's copy fields, not a blacklist of all possible command, id, style and payload fields.
+// In particular, strings in `order`, `actions.menu`, etc. are ids; only their objects have labels.
+const TEXT_KINDS = new Set(["text", "shimmer", "badge", "button", "menu", "toast", "el"]);
+const COPY = new Set([
+	"title", "aria", "label", "header", "detail", "disabled", "placeholder", "subtitle", "message", "empty",
+	"warning", "defaultLabel", "lead", "sub", "summary", "xLabel", "yLabel", "total", "contextLabel",
+]);
+const RECORDS = new Set([
+	"items", "itemsAdd", "order", "rows", "cols", "columns", "actions", "menu", "hold", "tools", "confirm",
+	"scopes", "tabs", "strip", "level", "steps", "badges", "chips", "pages", "sections", "control", "options",
+	"nodes", "children", "parts", "series", "points", "stats", "questions", "choices",
+]);
+const HISTORY_NOUNS = new Set(["prompts", "sessions", "turns", "blocks", "entries"]);
+const DATA_ROLES = new Set([
+	"user", "assistant", "omp.user", "omp.user.synthetic", "omp.user.collab", "omp.assistant", "omp.assistant.rewound",
+	"omp.recap", "omp.queue.item", "omp.composer.chip", "omp.advisor.note", "omp.login.answer", "omp.login.code",
+	"omp.ask.fold.answer", "omp.ask.fold.note", "omp.ask.pill", "omp.ask.table", "omp.tool.answer", "omp.tool.answer.note",
+	"omp.tool.eval.table", "omp.tool.eval.status.verb", "omp.tool.eval.status.target", "omp.tool.eval.status.items", "omp.tool.eval.status.error",
+	"omp.tool.eval.status.preview", "omp.run.caption", "omp.tray.peek.task", "omp.reads.image", "omp.app.git.path",
+]);
+
+/** Keep only editable copy, not the frame, other props, terminal output or editor contents. */
+class NodeState {
+	kids?: Set<NodeState>;
+	p?: JsonObject;
+	role?: string;
+	chat?: boolean;
+	secret?: boolean;
+	history?: boolean;
+	graphData?: boolean;
+	answer?: boolean;
+	translated?: boolean;
+	hidden?: boolean;
+	unknownText?: boolean;
+	/** Present while a whole-row translation is shown; lists its extra text nodes. */
+	created?: string[];
+
+	constructor(readonly id: string, readonly k: string, public parent?: NodeState) {}
+
+	context(props: JsonObject): void {
+		if ("role" in props) this.role = typeof props.role === "string" ? props.role : undefined;
+		if ("chatPart" in props) this.chat = props.chatPart === "prompt" || props.chatPart === "reply" || props.chatPart === "thought";
+		if ("secret" in props) this.secret = props.secret === true;
+		if ("hidden" in props) this.hidden = props.hidden === true;
+		if ("spans" in props || "role" in props) {
+			const first = Array.isArray(props.spans) ? props.spans[0] : undefined;
+			// Draft wells use dim for a placeholder, muted for a preset value. Swipe notes are em.
+			this.answer = isObject(first) && ((this.role === "omp.ask.fold.well" && first.s !== "dim") ||
+				(this.role === "omp.ask.note" && first.s === "em"));
+		}
+		if (this.k === "picker" && "noun" in props) this.history = HISTORY_NOUNS.has(props.noun as string);
+		if (this.k === "el" && "class" in props) this.graphData = typeof props.class === "string" && /\bsg-(?:row|name|last)\b/.test(props.class);
+	}
+
+	/** A text child can carry a reply, code or a typed answer without having a special node kind. */
+	get data(): boolean {
+		if (this.graphData || this.answer) return true;
+		for (let node: NodeState | undefined = this; node; node = node.parent) {
+			if (node.secret && node.k !== "input" && node.k !== "editor") return true;
+			const role = node.role;
+			if (role && (DATA_ROLES.has(role) || /\.(?:command|input|output|result|secret)$/.test(role))) {
+				// Error cards and inline actions inside a turn are omp's own UI.
+				if (node !== this && (role.startsWith("omp.assistant") || role.startsWith("omp.user")) && this.role) continue;
+				return true;
+			}
+			if (node.chat && (node === this || !this.role)) return true;
+			if (node !== this && (role === "omp.error" || role === "omp.thinking" || role === "omp.assistant.request")) break;
+		}
+		return false;
+	}
+
+	remember(props: JsonObject): void {
+		if (!TEXT_KINDS.has(this.k)) return;
+		if (this.data) {
+			if ("text" in props) this.unknownText = true;
+			return;
+		}
+		if ("text" in props) {
+			this.unknownText = false;
+			(this.p ??= {}).text = props.text!;
+		}
+		if ("spans" in props) (this.p ??= {}).spans = props.spans!;
+		if ("hidden" in props) (this.p ??= {}).hidden = props.hidden!;
+	}
 }
 
-/** A row translated as one sentence (`Press [enter] to begin`). */
-interface RowState {
-	id: string;
-	children: { id: string; kind: string }[];
-	/** omp's current copy of each text child, by child index. */
-	texts: Map<number, string>;
-	/** Per text child index, the span style it was sent with; absent when it was a plain string. */
-	styles: Map<number, JsonObject>;
-	/** Per text child index, the prop omp keeps its copy in. */
-	keys: Map<number, CopyKey>;
-	/** Text nodes this module added to gaps that had none, by gap index. */
-	created: Map<number, string>;
-	/** Style of the text nodes this module adds. */
-	style: JsonObject;
+type Surface = Map<string, NodeState>;
+
+function attach(node: NodeState, parent: NodeState | undefined, before?: Json): void {
+	node.parent = parent;
+	if (!parent) return;
+	const kids = parent.kids ??= new Set();
+	// Only rows need sibling order. Large transcript columns support constant-time add/del.
+	if (parent.k === "row" && typeof before === "string") {
+		const order = [...kids];
+		const index = order.findIndex(kid => kid.id === before);
+		if (index !== -1) {
+			order.splice(index, 0, node);
+			parent.kids = new Set(order);
+			return;
+		}
+	}
+	kids.add(node);
 }
 
-/** A row ready to be drawn as one translated sentence. */
-interface RowPlan {
-	state: RowState;
-	line: RowLine;
-	/** Korean per gap between keycaps. */
-	segments: string[];
-	korean: string;
+function forget(memory: Surface, node: NodeState): void {
+	if (node.kids) for (const kid of node.kids) forget(memory, kid);
+	memory.delete(node.id);
 }
 
-/** Node kinds per surface, so `text`/`splice` ops know what they edit. */
-type SurfaceMemory = Map<string, NodeState>;
-const MAX_REMEMBERED_NODES = 200_000;
+/** Map without copying a large, unchanged array (picker catalogues, tables, frame subtrees). */
+function rewrite<T>(items: T[], visit: (item: T) => T): T[] {
+	let out: T[] | undefined;
+	for (let i = 0; i < items.length; i++) {
+		const item = items[i]!;
+		const next = visit(item);
+		if (next !== item) (out ??= items.slice())[i] = next;
+	}
+	return out ?? items;
+}
 
 export class FrameTranslator {
-	readonly #surfaces = new Map<string, SurfaceMemory>();
+	readonly #surfaces = new Map<string, Surface>();
+	readonly #dirty = new Set<NodeState>();
 	#translate: Translate;
-	readonly #observe: Observe | undefined;
-	/** Whether the frame being translated changed. */
-	#changed = false;
-	/** Above zero while pieces of a line translated as a whole are processed: they are not reported on their own. */
-	#muted = 0;
+	readonly #observe?: Observe;
+	#ops: Json[] = [];
 
 	constructor(translate: Translate, observe?: Observe) {
 		this.#translate = translate;
@@ -177,407 +155,389 @@ export class FrameTranslator {
 		this.#translate = translate;
 	}
 
-	closeSurface(sf: string): void {
+	closeSurface(sf: string, keep = false): void {
+		const memory = this.#surfaces.get(sf);
+		if (!memory) return;
+		if (keep) {
+			// x keep:true leaves only main adoptable. dock and layer are recreated on resume.
+			for (const id of ["dock", "layer"]) {
+				const region = memory.get(id);
+				if (region) {
+					region.parent?.kids?.delete(region);
+					forget(memory, region);
+				}
+			}
+			if (memory.size) return;
+		}
 		this.#surfaces.delete(sf);
 	}
 
 	#report(before: string, after: string): void {
-		if (this.#muted === 0) this.#observe?.(showPlaceholders(before), showPlaceholders(after));
-	}
-
-	/** The Korean for a whole masked line, or undefined. */
-	#whole(masked: string): string | undefined {
-		const korean = this.#translate(masked);
-		return korean === undefined || korean === masked ? undefined : korean;
+		this.#observe?.(showPlaceholders(before), showPlaceholders(after));
 	}
 
 	#text(text: string, report = true): string {
-		const translated = this.#translate(text);
-		const shown = translated === undefined ? text : translated;
+		const shown = this.#translate(text) ?? text;
 		if (report) this.#report(text, shown);
-		if (shown === text) return text;
-		this.#changed = true;
 		return shown;
 	}
 
-	#span(span: JsonObject, report: boolean): JsonObject {
-		if (isVerbatimSpan(span)) return span;
+	#span(span: JsonObject, report: boolean, error = false): JsonObject {
+		if (isVerbatimSpan(span) && !(error && span.s === "mono" && span.href === undefined)) return span;
 		const t = this.#text(span.t as string, report);
 		return t === span.t ? span : { ...span, t };
 	}
 
-	/** A span of an error message: translated when the catalog knows the whole sentence, mono or not. */
-	#errorSpan(span: JsonObject): JsonObject {
-		const t = this.#text(span.t as string, true);
-		return t === span.t ? span : { ...span, t };
-	}
-
-	/**
-	 * Translates a span array: as one line when keycaps, numbers, code or icons split its words, so
-	 * the Korean can put them where Korean word order needs them; piece by piece otherwise.
-	 */
 	#spans(spans: JsonObject[]): JsonObject[] {
-		if (spans.length < 2) return spans.map(span => this.#span(span, true));
-		const masked = maskSpans(spans, false);
-		if (!masked || (masked.groups.length === 0 && masked.copySpans < 2)) return spans.map(span => this.#span(span, true));
+		const masked = spans.length > 1 ? maskSpans(spans, false) : undefined;
+		if (!masked || masked.copySpans === 0 || (masked.groups.length === 0 && masked.copySpans < 2)) {
+			return rewrite(spans, span => this.#span(span, true));
+		}
 		const whole = (): JsonObject[] | undefined => {
-			let used: MaskedSpans = masked;
-			let korean = this.#whole(masked.masked);
-			if (korean === undefined) {
+			let used = masked;
+			let korean = this.#translate(used.masked);
+			if (korean === undefined && spans.some(span => typeof span.s === "string" && /\bcode\b/.test(span.s))) {
 				const withCode = maskSpans(spans, true);
-				if (withCode?.codeStyle) {
-					korean = this.#whole(withCode.masked);
-					used = withCode;
-				}
+				if (!withCode?.code) return undefined;
+				used = withCode;
+				korean = this.#translate(used.masked);
 			}
-			if (korean === undefined) return undefined;
-			this.#changed = true;
-			this.#report(used.masked, korean);
-			return rebuildSpans(korean, used);
+			if (korean === undefined || korean === used.masked) return undefined;
+			const rebuilt = rebuildSpans(korean, used);
+			if (rebuilt) this.#report(used.masked, korean);
+			return rebuilt;
 		};
-		const pieces = (): JsonObject[] => {
-			const out = spans.map(span => this.#span(span, false));
-			this.#report(masked.masked, maskSpans(out, false)?.masked ?? masked.masked);
-			return out;
-		};
-		if (masked.groups.length > 0 || masked.uniformStyle) return whole() ?? pieces();
-		// Differently styled pieces without keycaps: piece by piece keeps their emphasis; the whole line
-		// is used only when a piece would stay English.
-		const each = spans.map(span => this.#span(span, false));
-		const leftover = each.some((span, index) => span === spans[index] && !isVerbatimSpan(span) && /[A-Za-z]{2}/.test(span.t as string));
-		if (leftover) {
+		const preferWhole = masked.groups.length > 0 || masked.uniformStyle;
+		if (preferWhole) {
 			const rebuilt = whole();
 			if (rebuilt) return rebuilt;
 		}
-		this.#report(masked.masked, maskSpans(each, false)?.masked ?? masked.masked);
+		const each = rewrite(spans, span => this.#span(span, false));
+		// Differently styled pieces keep their emphasis unless a piece stays English.
+		if (!preferWhole && each.some((span, i) => span === spans[i] && /[A-Za-z]{2}/.test(span.t as string))) {
+			const rebuilt = whole();
+			if (rebuilt) return rebuilt;
+		}
+		if (this.#observe) this.#report(masked.masked, each === spans ? masked.masked : maskSpans(each, false)?.masked ?? masked.masked);
 		return each;
 	}
 
-	/** Translates a TspText: a string or spans. */
-	#tspText(value: Json): Json {
+	#copy(value: Json): Json {
 		if (typeof value === "string") return this.#text(value);
 		if (Array.isArray(value) && value.every(isSpan)) return this.#spans(value as JsonObject[]);
-		if (Array.isArray(value)) return value.map(item => this.#value(item, ""));
 		return value;
 	}
 
-	/** Translates any prop value; `key` names the prop or field that holds it. */
-	#value(value: Json, key: string): Json {
-		// A lone lowercase word outside the copy fields is a setting, not copy: `wrap: "none"`,
-		// `preview: "none"`, `kind: "pending"`. Translated, Tern would not know it and fall back to
-		// its default (text that should stay on one line wraps, a hidden preview pane opens). This
-		// also covers `k`: a kv row's label (`{ k: "Model", v }`) but also a control's kind (`{ k: "select" }`).
-		const denied = DENY_PROPS[key] === true || (COPY_FIELDS[key] !== true && typeof value === "string" && ENUM_VALUE.test(value));
-		if (typeof value === "string") return denied ? value : this.#text(value);
-		if (Array.isArray(value)) {
-			// Spans are copy wherever they sit (a table cell keyed by a column id such as `keys` or
-			// `action`); their style tokens, not the field name, mark keycaps, code and paths.
-			if (value.length > 0 && value.every(isSpan)) return this.#spans(value as JsonObject[]);
-			if (denied) return value;
-			return value.map(item => this.#value(item, key));
+	#field(node: NodeState, props: JsonObject, name: string, raw: Json, container: string): Json {
+		if (raw === null || typeof raw === "number" || typeof raw === "boolean") return raw;
+		const root = container === "";
+		if (name === "text") {
+			if (root ? !TEXT_KINDS.has(node.k) : !["badges", "chips", "confirm"].includes(container)) return raw;
+			const shown = this.#copy(raw);
+			if (root) node.translated = shown !== raw;
+			return shown;
 		}
-		if (value === null || typeof value !== "object") return value;
-		if (isSpan(value)) return this.#span(value as JsonObject, true);
-		// A node carried inside a prop (a hovercard).
-		if (typeof value.k === "string" && ("p" in value || "c" in value)) return this.#propNode(value);
-		if (denied) return value;
-		// A picker item's `facts` maps labels to values: its keys are the labels the user reads.
-		if (RECORD_LABEL_PROPS[key] === true) {
-			const out: JsonObject = {};
-			for (const label in value) out[this.#text(label)] = this.#value(value[label]!, "fact");
-			return out;
+		if (name === "spans" && root && (node.k === "text" || node.k === "shimmer" || node.k === "seg")) {
+			if (node.role === "omp.error.message" && Array.isArray(raw)) {
+				return rewrite(raw, span => isSpan(span) ? this.#span(span as JsonObject, true, true) : span);
+			}
+			return this.#copy(raw);
 		}
-		const out: JsonObject = {};
-		for (const field in value) out[field] = this.#value(value[field]!, field);
-		return out;
+		if (name === "hovercard" && isObject(raw)) return this.#node(undefined, raw, node);
+		if (name === "head") {
+			// A fold may point to a child by wire id, not by display text.
+			if (root && typeof raw === "string" && (node.k === "card" || node.k === "section") &&
+				(raw.startsWith(`${node.id}/`) || node.kids && [...node.kids].some(kid => kid.id === raw))) return raw;
+			return this.#copy(raw);
+		}
+		if (name === "hint") return typeof raw === "string" ? this.#text(raw) : raw;
+		if ((name === "k" || name === "v") && (container === "items" || container === "rows") && "v" in props && props.secret !== true) return this.#copy(raw);
+		if (name === "cells" || name === "facts" || name === "labels") {
+			if (!isObject(raw)) return raw;
+			// Dictionary keys are column ids (including `action` and `keys`), not copy.
+			let out: JsonObject | undefined;
+			for (const id in raw) {
+				const value = this.#copy(raw[id]!);
+				if (value !== raw[id]) (out ??= { ...raw })[id] = value;
+			}
+			return out ?? raw;
+		}
+		if (name === "meta" || name === "note") {
+			if (node.k !== "card" && node.k !== "tool") return raw;
+			if (Array.isArray(raw) && node.k === "tool") return rewrite(raw, part => this.#copy(part));
+			return this.#copy(raw);
+		}
+		// A scope's group is a visible sidebar heading. order[].group is an opaque key.
+		if (name === "group" && (container === "scopes" || container === "pages")) return this.#copy(raw);
+		if (name === "label" && (props.mono === true || (root && node.k === "row"))) return raw;
+		if ((container === "items" || container === "itemsAdd") && (node.history || props.node || props.secret === true) &&
+			(name === "label" || name === "detail" || name === "title")) return raw;
+		if (node.k === "item" && node.role?.startsWith("omp.ask.")) {
+			// Choice labels and details can include the typed “other” answer or a note.
+			if (name === "detail" || (name === "label" && Array.isArray(raw) && raw.length > 1)) return raw;
+			// Ask uses the trailing span slot for its recommendation badge, not the selection id.
+			if (name === "value" && Array.isArray(raw) && (node.role === "omp.ask.option" || node.role === "omp.ask.check")) return this.#copy(raw);
+		}
+		if (name === "subtitle" && node.history) return raw;
+		if (COPY.has(name)) return this.#copy(raw);
+		if (node.k === "chart" && (name === "rows" || name === "tips") && Array.isArray(raw)) {
+			return rewrite(raw, item => Array.isArray(item) ? rewrite(item, tip => this.#copy(tip)) : this.#copy(item));
+		}
+		if (!RECORDS.has(name)) return raw;
+		if (Array.isArray(raw)) return rewrite(raw, item => isObject(item) ? this.#props(node, item, name) : item);
+		return isObject(raw) ? this.#props(node, raw, name) : raw;
 	}
 
-	#props(kind: string, props: JsonObject, state: NodeState | undefined): JsonObject {
-		const out: JsonObject = {};
+	#props(node: NodeState, props: JsonObject, container = "", deferText = false): JsonObject {
+		if (!container && node.data) return props;
+		let out: JsonObject | undefined;
 		for (const name in props) {
-			const raw = props[name]!;
-			if (name === "text") {
-				if (isCopyKind(kind)) {
-					const translated = this.#tspText(raw);
-					if (state) state.original = typeof raw === "string" && translated !== raw ? raw : undefined;
-					out[name] = translated;
-				} else {
-					if (state) state.original = undefined;
-					out[name] = raw;
-				}
-				continue;
-			}
-			if (CONTENT_KINDS[kind] === true && name === "prompt") {
-				out[name] = raw;
-				continue;
-			}
-			// omp sets a failed request's message in mono. A sentence the catalog knows (omp's own
-			// connection errors) translates; anything else (a provider's raw error, a path) stays.
-			if (name === "spans" && props.role === ERROR_MESSAGE_ROLE && Array.isArray(raw)) {
-				out[name] = raw.map(span => (isSpan(span) ? this.#errorSpan(span as JsonObject) : span));
-				continue;
-			}
-			out[name] = this.#value(raw, name);
+			if (deferText && (name === "text" || name === "spans")) continue;
+			const value = this.#field(node, props, name, props[name]!, container);
+			if (value !== props[name]) (out ??= { ...props })[name] = value;
 		}
+		return out ?? props;
+	}
+
+	#node(memory: Surface | undefined, raw: JsonObject, parent?: NodeState, before?: Json, inRow = false): JsonObject {
+		if (typeof raw.k !== "string") return raw;
+		const id = typeof raw.id === "string" ? raw.id : "";
+		const node = new NodeState(id, raw.k, parent);
+		if (memory && id) {
+			const previous = memory.get(id);
+			if (previous) this.#remove(memory, previous);
+			memory.set(id, node);
+			attach(node, parent, before);
+		}
+		if (isObject(raw.p)) {
+			node.context(raw.p);
+			if (memory) node.remember(raw.p);
+		}
+		let c = raw.c;
+		if (Array.isArray(c)) {
+			const row = !!memory && node.k === "row" && c.every(item => isObject(item) && typeof item.id === "string" && typeof item.k === "string");
+			c = rewrite(c, child => isObject(child) ? this.#node(memory, child, node, undefined, row) : child);
+			if (row) c = this.#draw(node, c) ?? c;
+		}
+		const defer = inRow && node.k === "text";
+		const p = isObject(raw.p) ? this.#props(node, raw.p, "", defer) : raw.p;
+		if (p === raw.p && c === raw.c) return raw;
+		const out = { ...raw };
+		if (p !== raw.p) out.p = p!;
+		if (c !== raw.c) out.c = c!;
 		return out;
 	}
 
-	#propNode(node: JsonObject): JsonObject {
-		const kind = node.k as string;
-		const out: JsonObject = { ...node };
-		if (isObject(node.p)) out.p = this.#props(kind, node.p, undefined);
-		if (Array.isArray(node.c)) out.c = node.c.map(child => (isObject(child) ? this.#propNode(child) : child));
-		return out;
-	}
-
-	#node(memory: SurfaceMemory, node: JsonObject): JsonObject {
-		const kind = typeof node.k === "string" ? node.k : "";
-		let state: NodeState | undefined;
-		if (typeof node.id === "string") {
-			if (memory.size >= MAX_REMEMBERED_NODES) memory.clear();
-			state = { kind };
-			memory.set(node.id, state);
-		}
-		const out: JsonObject = { ...node };
-		if (isObject(node.p)) out.p = this.#props(kind, node.p, state);
-		if (!Array.isArray(node.c)) return out;
-		const row = kind === "row" && typeof node.id === "string" ? this.#rowLine(node.id, node.c) : undefined;
-		if (row) this.#muted++;
-		out.c = node.c.map(child => (isObject(child) ? this.#node(memory, child) : child));
-		if (row) {
-			this.#muted--;
-			out.c = this.#applyRow(memory, row, out.c as JsonObject[]);
-		}
-		return out;
-	}
-
-	// ─── Rows ──────────────────────────────────────────────────────────────
-
-	/** A row whose sentence keycap nodes split, with its Korean; undefined when it has none or no translation. */
-	#rowLine(id: string, children: Json[]): RowPlan | undefined {
-		if (!children.every(child => isObject(child) && typeof child.id === "string" && typeof child.k === "string")) return undefined;
-		const nodes = children as JsonObject[];
-		const texts = new Map<number, string>();
-		const styles = new Map<number, JsonObject>();
-		const keys = new Map<number, CopyKey>();
-		nodes.forEach((child, index) => {
-			if (child.k !== "text") return;
-			const text = rowText(child);
-			if (text !== undefined) texts.set(index, text);
-			keys.set(index, copyKey(child.p));
-			const style = firstSpanStyle(child);
-			if (style) styles.set(index, style);
-		});
-		const line = maskRow(nodes, texts);
-		if (!line) return undefined;
-		const korean = this.#whole(line.masked);
-		const segments = korean === undefined ? undefined : splitRowKorean(korean, line);
-		if (!korean || !segments) return undefined;
-		const state: RowState = {
-			id,
-			children: nodes.map(child => ({ id: child.id as string, kind: child.k as string })),
-			texts,
-			styles,
-			keys,
-			created: new Map(),
-			style: line.style,
+	// A whole-row redraw always uses omp's current text and style, never our previous Korean.
+	#draw(row: NodeState, inline?: Json[], edit?: NodeState, rest?: JsonObject, restore = false): Json[] | undefined {
+		if (!row.kids) return undefined;
+		const kids = [...row.kids];
+		const line = !restore && !row.data ? maskRow(kids) : undefined;
+		const korean = line && this.#translate(line.masked);
+		const segments = line && korean && korean !== line.masked ? splitRowKorean(korean, line) : undefined;
+		if (!segments && !row.created && !inline) return undefined;
+		if (row.created) for (const id of row.created) this.#ops.push(["del", id]);
+		row.created = undefined;
+		let result: Json[] | undefined;
+		const set = (index: number, props: JsonObject) => {
+			const kid = kids[index]!;
+			if (inline) {
+				const child = inline[index] as JsonObject;
+				(result ??= inline.slice())[index] = { ...child, p: { ...(child.p as JsonObject), ...props } };
+			} else {
+				this.#ops.push(["set", kid.id, kid === edit ? { ...rest, ...props } : props]);
+			}
 		};
-		return { state, line, segments, korean };
-	}
-
-	/** Props that give text child `index` the copy `text`, in the prop and style omp sent it with. */
-	#copy(state: RowState, index: number, text: string): JsonObject {
-		const style = state.styles.get(index);
-		const key = state.keys.get(index) ?? "text";
-		return { [key]: style || key === "spans" ? [{ ...style, t: text }] : text };
-	}
-
-	/** Props of a text node this module adds to a row. */
-	#created(state: RowState, text: string): JsonObject {
-		return { spans: [{ ...state.style, t: text }] };
-	}
-
-	/** Puts each gap's Korean into the row's text children, adding a text node where a gap has none. */
-	#applyRow(memory: SurfaceMemory, row: RowPlan, children: JsonObject[]): JsonObject[] {
-		const { state, line, segments, korean } = row;
-		const out = children.map(child => ({ ...child, p: isObject(child.p) ? { ...child.p } : {} }) as JsonObject);
-		const inserts = new Map<number, JsonObject[]>();
-		line.gaps.forEach((gap, index) => {
-			const segment = segments[index] ?? "";
-			gap.forEach((childIndex, position) => {
-				const text = position === 0 ? segment : "";
-				const props = out[childIndex]!.p as JsonObject;
-				Object.assign(props, this.#copy(state, childIndex, text));
-				if (text === "") props.hidden = true;
+		if (!line || !segments || !korean) {
+			kids.forEach((kid, i) => {
+				if (kid.k !== "text" || !kid.p) return;
+				const props = this.#props(kid, kid.p);
+				if (inline && props === kid.p) return;
+				set(i, inline ? props : { hidden: false, ...props });
 			});
-			if (gap.length > 0 || segment === "") return;
-			const id = `${state.id}~ko${index}`;
-			const before = index < line.groups.length ? line.groups[index]![0]! : line.groups[line.groups.length - 1]!.at(-1)! + 1;
-			inserts.set(before, [...(inserts.get(before) ?? []), { id, k: "text", p: this.#created(state, segment) }]);
-			state.created.set(index, id);
-			memory.set(id, { kind: "text" });
-		});
-		for (const child of state.children) {
-			const childState = memory.get(child.id);
-			if (childState && child.kind === "text") childState.row = state;
+			return result;
 		}
-		const result: JsonObject[] = [];
-		out.forEach((child, index) => {
-			result.push(...(inserts.get(index) ?? []), child);
-		});
-		result.push(...(inserts.get(out.length) ?? []));
-		this.#changed = true;
 		this.#report(line.masked, korean);
+		row.created = [];
+		const inserts: [number, JsonObject][] = [];
+		line.gaps.forEach((gap, i) => {
+			const segment = segments[i]!;
+			gap.forEach((index, position) => {
+				const kid = kids[index]!;
+				const text = position === 0 ? segment : "";
+				const key = copyKey(kid.p);
+				const props: JsonObject = { [key]: Array.isArray(kid.p![key]) ? [{ ...firstSpanStyle(kid), t: text }] : text };
+				if (!inline || !text) props.hidden = !text;
+				set(index, props);
+			});
+			if (gap.length || !segment) return;
+			// omp escapes ~ in key segments; its own collision suffixes are numeric.
+			const id = `${row.id}~ko${i}`;
+			const before = line.groups[i]?.[0] ?? line.to;
+			const child = { id, k: "text", p: { spans: [{ ...line.style, t: segment }] } };
+			row.created!.push(id);
+			if (inline) inserts.push([before, child]);
+			else this.#ops.push(["add", id, row.id, kids[before]?.id ?? null, child]);
+		});
+		for (let i = inserts.length - 1; i >= 0; i--) {
+			const [index, child] = inserts[i]!;
+			(result ??= inline!.slice()).splice(index, 0, child);
+		}
 		return result;
 	}
 
-	/** Re-translates a row after omp changed one of its text children; returns the ops that redraw it. */
-	#rowUpdate(state: RowState, childId: string, text: string | undefined, otherProps: JsonObject): Json[][] {
-		const index = state.children.findIndex(child => child.id === childId);
-		if (text !== undefined) state.texts.set(index, text);
-		else state.texts.delete(index);
-		const stub = state.children.map(child => ({ id: child.id, k: child.kind }) as JsonObject);
-		const line = text === undefined ? undefined : maskRow(stub, state.texts);
-		const korean = line ? this.#whole(line.masked) : undefined;
-		const segments = line && korean ? splitRowKorean(korean, line) : undefined;
-		const ops: Json[][] = [];
-		const set = (id: string, props: JsonObject) => ops.push(["set", id, id === childId ? { ...otherProps, ...props } : props]);
-		this.#changed = true;
-		if (!line || !segments) {
-			// No whole-line translation for the new text: each piece on its own.
-			state.children.forEach((child, childIndex) => {
-				if (child.kind !== "text") return;
-				const original = state.texts.get(childIndex);
-				if (original === undefined) return;
-				set(child.id, { ...this.#copy(state, childIndex, this.#text(original)), hidden: false });
-			});
-			for (const id of state.created.values()) set(id, { ...this.#created(state, ""), hidden: true });
-			if (!state.children.some(child => child.id === childId && child.kind === "text") || text === undefined) ops.push(["set", childId, otherProps]);
-			return ops;
-		}
-		this.#report(line.masked, korean!);
-		line.gaps.forEach((gap, gapIndex) => {
-			const segment = segments[gapIndex] ?? "";
-			gap.forEach((childIndex, position) => {
-				const value = position === 0 ? segment : "";
-				set(state.children[childIndex]!.id, { ...this.#copy(state, childIndex, value), hidden: value === "" });
-			});
-			const created = state.created.get(gapIndex);
-			if (created) set(created, { ...this.#created(state, segment), hidden: segment === "" });
-			else if (gap.length === 0 && segment !== "") {
-				const id = `${state.id}~ko${gapIndex}`;
-				const beforeIndex = gapIndex < line.groups.length ? line.groups[gapIndex]![0]! : line.groups[line.groups.length - 1]!.at(-1)! + 1;
-				const before = state.children[beforeIndex]?.id ?? null;
-				ops.push(["add", id, state.id, before, { id, k: "text", p: this.#created(state, segment) }]);
-				state.created.set(gapIndex, id);
-			}
-		});
-		return ops;
+	#invalidate(row?: NodeState): void {
+		if (row?.k !== "row") return;
+		if (row.created) this.#draw(row, undefined, undefined, undefined, true);
+		this.#dirty.add(row);
 	}
 
-	// ─── Ops ───────────────────────────────────────────────────────────────
+	#remove(memory: Surface, node: NodeState): void {
+		this.#invalidate(node.parent);
+		node.parent?.kids?.delete(node);
+		forget(memory, node);
+	}
 
-	#op(memory: SurfaceMemory, op: Json[]): Json[][] {
-		const [name, id] = op;
+	/** A reused subtree may move from UI into a reply or an answer without receiving new text. */
+	#protect(node: NodeState): void {
+		if (node.data) {
+			if (node.created) this.#draw(node, undefined, undefined, undefined, true);
+			if (node.p) {
+				this.#ops.push(["set", node.id, node.p]);
+				node.unknownText = true;
+				node.translated = false;
+				node.p = undefined;
+			}
+		}
+		if (node.kids) for (const kid of node.kids) this.#protect(kid);
+	}
+
+	#set(node: NodeState, props: JsonObject, op: Json[]): Json[] | undefined {
+		const row = node.parent?.k === "row" ? node.parent : undefined;
+		const data = node.data;
+		node.context(props);
+		if (node.data !== data) {
+			this.#invalidate(row);
+			this.#invalidate(node);
+			if (!data) this.#protect(node);
+		}
+		node.remember(props);
+		if (row && node.k !== "text" && "hidden" in props) this.#invalidate(row);
+		if (row && node.k === "text" && !node.data && ("spans" in props || "text" in props || "hidden" in props)) {
+			if (row.created) {
+				const { text: _text, spans: _spans, hidden: _hidden, ...rest } = props;
+				this.#draw(row, undefined, node, this.#props(node, rest));
+				return undefined;
+			}
+			this.#dirty.add(row);
+		}
+		const next = this.#props(node, props);
+		return next === props ? op : ["set", node.id, next];
+	}
+
+	#flushRows(memory: Surface): void {
+		for (const row of this.#dirty) if (memory.get(row.id) === row) this.#draw(row);
+		this.#dirty.clear();
+	}
+
+	#op(memory: Surface, op: Json[]): Json[] | undefined {
+		const [name, id, arg, mode, value] = op;
+		if (typeof id !== "string") return op;
+		const node = memory.get(id);
+		if (name === "add" || name === "move") {
+			if (typeof arg !== "string") return op;
+			let parent = memory.get(arg);
+			if (!parent && (arg === "main" || arg === "dock" || arg === "layer")) {
+				parent = new NodeState(arg, "col");
+				memory.set(arg, parent);
+			}
+			this.#invalidate(parent);
+			if (name === "move") {
+				if (node) {
+					this.#invalidate(node.parent);
+					node.parent?.kids?.delete(node);
+					attach(node, parent, mode);
+					if (node.data) this.#protect(node);
+				}
+				return op;
+			}
+			if (!isObject(value)) return op;
+			const next = this.#node(memory, value, parent, mode);
+			return next === value ? op : [name, id, arg, mode!, next];
+		}
+		if (!node) return op;
 		switch (name) {
-			case "add":
-				return [isObject(op[4]) ? [op[0]!, op[1]!, op[2]!, op[3]!, this.#node(memory, op[4])] : op];
-			case "set": {
-				if (typeof id !== "string" || !isObject(op[2])) return [op];
-				const state = memory.get(id);
-				if (state?.row && ("text" in op[2] || "spans" in op[2])) {
-					const key: CopyKey = "spans" in op[2] ? "spans" : "text";
-					const { [key]: value, ...rest } = op[2];
-					const row = state.row;
-					const index = row.children.findIndex(child => child.id === id);
-					row.keys.set(index, key);
-					const style = firstSpanStyle({ p: { [key]: value ?? "" } });
-					if (style) row.styles.set(index, style);
-					else row.styles.delete(index);
-					const copy = rowText({ p: { [key]: value ?? "" } });
-					return this.#rowUpdate(row, id, copy, this.#props(state.kind, rest, state));
-				}
-				return [[name, id, this.#props(state?.kind ?? "", op[2], state)]];
-			}
-			case "text": {
-				const state = typeof id === "string" ? memory.get(id) : undefined;
-				if (!state || !isCopyKind(state.kind) || typeof op[3] !== "string") return [op];
-				if (state.row) {
-					const index = state.row.children.findIndex(child => child.id === id);
-					const current = state.row.texts.get(index) ?? "";
-					return this.#rowUpdate(state.row, id as string, op[2] === "append" ? current + op[3] : op[3], {});
-				}
-				if (op[2] === "append") {
-					// omp appends to its own text; only text this module replaced needs rebuilding.
-					if (state.original === undefined) return [op];
-					return [this.#replace(state, id as string, state.original + op[3])];
-				}
-				return [this.#replace(state, id as string, op[3])];
-			}
-			case "splice": {
-				const state = typeof id === "string" ? memory.get(id) : undefined;
-				const [, , at, del, text] = op;
-				if (typeof at !== "number" || typeof del !== "number" || typeof text !== "string") return [op];
-				if (state?.row) {
-					const index = state.row.children.findIndex(child => child.id === id);
-					const current = state.row.texts.get(index) ?? "";
-					return this.#rowUpdate(state.row, id as string, current.slice(0, at) + text + current.slice(at + del), {});
-				}
-				if (state?.original === undefined) return [op];
-				return [this.#replace(state, id as string, state.original.slice(0, at) + text + state.original.slice(at + del))];
-			}
 			case "del":
-				if (typeof id === "string") memory.delete(id);
-				return [op];
-			default:
-				return [op];
+				this.#remove(memory, node);
+				break;
+			case "settle":
+				if (this.#dirty.size) this.#flushRows(memory);
+				// omp re-describes a settled block with del + add if it ever changes.
+				if (node.kids) for (const kid of node.kids) forget(memory, kid);
+				node.kids = undefined;
+				node.p = undefined;
+				node.created = undefined;
+				break;
+			case "set":
+				if (isObject(arg)) return this.#set(node, arg, op);
+				break;
+			case "text":
+			case "splice": {
+				if (!TEXT_KINDS.has(node.k)) break;
+				if (node.data) {
+					node.unknownText = true;
+					break;
+				}
+				const current = node.p?.text ?? "";
+				let text: string;
+				if (name === "text" && arg === "replace" && typeof mode === "string") text = mode;
+				else if (node.unknownText || typeof current !== "string") break;
+				else if (name === "text" && arg === "append" && typeof mode === "string") text = current + mode;
+				else if (name === "splice" && typeof arg === "number" && typeof mode === "number" && typeof value === "string") {
+					text = current.slice(0, arg) + value + current.slice(arg + mode);
+				} else break;
+				const row = node.parent?.k === "row" ? node.parent : undefined;
+				node.unknownText = false;
+				(node.p ??= {}).text = text;
+				if (row?.created) {
+					this.#draw(row);
+					return undefined;
+				}
+				if (row) this.#dirty.add(row);
+				const shown = this.#text(text);
+				const rebuild = shown !== text || (node.translated && arg !== "replace");
+				node.translated = shown !== text;
+				return rebuild ? ["text", id, "replace", shown] : op;
+			}
 		}
+		return op;
 	}
 
-	/** Sends the whole text of a node this module translated, so omp's later edits apply to omp's text. */
-	#replace(state: NodeState, id: string, full: string): Json[] {
-		const hadTranslation = state.original !== undefined;
-		const translated = this.#text(full);
-		state.original = translated !== full ? full : undefined;
-		// Tern holds the translated text: rebuilding from omp's text is a change even without a new translation.
-		if (hadTranslation) this.#changed = true;
-		return ["text", id, "replace", translated];
-	}
-
-	/** Translates one decoded frame body. Returns undefined when nothing changed. */
+	/** Return undefined to reuse the original frame. Disabled translation still tracks every op. */
 	frame(body: JsonObject): JsonObject | undefined {
 		if (typeof body.sf !== "string" || !Array.isArray(body.ops)) return undefined;
 		let memory = this.#surfaces.get(body.sf);
-		if (!memory) {
-			memory = new Map();
-			this.#surfaces.set(body.sf, memory);
+		if (!memory) this.#surfaces.set(body.sf, memory = new Map());
+		let changed = false;
+		try {
+			for (const op of body.ops) {
+				const next = Array.isArray(op) ? this.#op(memory, op) : op;
+				if (next !== op) changed = true;
+				if (next !== undefined) this.#ops.push(next);
+			}
+			this.#flushRows(memory);
+			if (!memory.size) this.#surfaces.delete(body.sf);
+			return changed || this.#ops.length !== body.ops.length ? { ...body, ops: this.#ops } : undefined;
+		} finally {
+			this.#dirty.clear();
+			this.#ops = [];
 		}
-		this.#changed = false;
-		const ops = body.ops.flatMap(op => (Array.isArray(op) ? this.#op(memory, op) : [op]));
-		return this.#changed ? { ...body, ops } : undefined;
 	}
 }
 
-/** Props holding a record whose keys are display labels (`facts: { Model: "…" }`). */
-const RECORD_LABEL_PROPS: Record<string, true> = { facts: true };
-
-
-// ─── Messages ──────────────────────────────────────────────────────────────
-
-/**
- * Translates one message omp sends to Tern, before omp encodes and chunks it: a frame (`f`) gets its
- * UI copy translated, a close (`x`) drops what was remembered about the surface. Returns the body to
- * send instead, or undefined to send omp's own.
- */
+/** A fresh open resets the document. An adopt, suspend or resume must preserve it. */
 export function translateMessage(verb: string, body: string, translator: FrameTranslator): string | undefined {
-	if (verb === "x") {
-		try {
-			const closed = JSON.parse(body) as { id?: unknown; keep?: unknown };
-			if (typeof closed.id === "string" && closed.keep !== true) translator.closeSurface(closed.id);
-		} catch {}
-		return undefined;
-	}
-	if (verb !== "f") return undefined;
+	if (verb !== "f" && verb !== "x" && verb !== "o") return undefined;
 	let parsed: Json;
 	try {
 		parsed = JSON.parse(body) as Json;
@@ -585,6 +545,12 @@ export function translateMessage(verb: string, body: string, translator: FrameTr
 		return undefined;
 	}
 	if (!isObject(parsed)) return undefined;
+	if (verb !== "f") {
+		if (typeof parsed.id === "string" && (verb === "x" || parsed.adopt !== true)) {
+			translator.closeSurface(parsed.id, verb === "x" && parsed.keep === true);
+		}
+		return undefined;
+	}
 	const translated = translator.frame(parsed);
 	return translated ? JSON.stringify(translated) : undefined;
 }

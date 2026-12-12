@@ -5,14 +5,14 @@
 	},
 	"metadata": {
 		"description": "omp의 화면 문구를 한국어로 바꾸는 플러그인",
-		"version": "0.3.0"
+		"version": "0.4.0"
 	},
 	"plugins": [
 		{
 			"name": "omp-tern-korean",
 			"source": "./",
 			"description": "omp의 화면 문구를 자연스러운 한국어로 바꾸고, Tern에서는 Pretendard 글꼴을 씁니다. 번역은 매일 자동으로 새로 받습니다.",
-			"version": "0.3.0",
+			"version": "0.4.0",
 			"category": "localization",
 			"homepage": "https://github.com/jinhyeok694/omp-tern-korean",
 			"tags": ["korean", "ko-KR", "i18n", "l10n", "tern"]

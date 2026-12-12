@@ -116,10 +116,11 @@ export function measure(dumps: string[], catalogText: string): Unit[] {
 	const catalog = createCatalog(parseCatalog(catalogText), false);
 	const units = new Map<string, Unit>();
 	const glossary = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", "glossary.json"), "utf8")) as Glossary;
-	const skip = (JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", "skip.json"), "utf8")) as { strings: string[] }).strings;
+	const excluded = JSON.parse(fs.readFileSync(path.join(ROOT, "catalog", "skip.json"), "utf8")) as { strings: string[]; keep?: string[] };
+	const keep = excluded.keep ?? [];
 	const allowed = (JSON.parse(fs.readFileSync(path.join(import.meta.dir, "residual-allow.json"), "utf8")) as { lines: string[] }).lines;
-	const skipSet = new Set([...skip, ...allowed]);
-	const ignore = ignoredWords(glossary, skip);
+	const skipSet = new Set([...excluded.strings, ...keep, ...allowed]);
+	const ignore = ignoredWords(glossary, keep);
 	const translator = new FrameTranslator(
 		text => catalog.translate(text),
 		(wholeBefore, wholeAfter) => {

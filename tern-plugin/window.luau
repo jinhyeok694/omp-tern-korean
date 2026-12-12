@@ -15,6 +15,12 @@ local FONT_CSS = [[
 }
 ]]
 
+-- Let whole shortcut groups move to the next line instead of splitting two-syllable labels.
+local PALETTE_CSS = [[
+.tn-cmdk .ck-foot { flex-wrap: wrap !important; height: auto !important; gap: 6px !important; padding-block: 8px !important; }
+.tn-cmdk .ck-foot > span { flex-shrink: 0 !important; }
+]]
+
 local function fontEnabled(): boolean
 	return tern.kv.get(FONT_KEY) ~= false
 end
@@ -23,7 +29,8 @@ local function applyFont()
 	tern.css("font", if fontEnabled() then FONT_CSS else "")
 end
 
-local function registerCommands()
+local function registerLocale()
+	tern.css("palette", if i18n.locale():match("^ko") then PALETTE_CSS else "")
 	tern.command({
 		id = "toggle_font",
 		title = i18n.t("font.toggle"),
@@ -36,9 +43,9 @@ local function registerCommands()
 end
 
 applyFont()
-registerCommands()
+registerLocale()
 
 -- A palette row keeps the title it was registered with: register it again in the new language.
 tern.on("locale", function()
-	registerCommands()
+	registerLocale()
 end)

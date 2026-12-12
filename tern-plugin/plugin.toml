@@ -1,7 +1,7 @@
 schema = 1
 id = "ko-kr"
 name = "Korean UI font"
-version = "0.3.0"
+version = "0.4.0"
 description = "Draws Tern's interface in the Pretendard font when it is installed"
 window = "window.luau"
 default_locale = "en"

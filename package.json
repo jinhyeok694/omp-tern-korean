@@ -1,6 +1,6 @@
 {
 	"name": "omp-tern-korean",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "omp의 화면 문구를 자연스러운 한국어로 바꾸고, Tern에서는 Pretendard 글꼴을 씁니다",
 	"type": "module",
 	"omp": {

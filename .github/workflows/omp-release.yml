@@ -1,8 +1,5 @@
 name: omp release watch
 
-# For every new omp release: extract its UI strings, list the ones without a Korean translation,
-# and open (or update) a pull request with the new source list and that report.
-
 on:
   schedule:
     - cron: "23 */6 * * *"
@@ -13,61 +10,117 @@ on:
         required: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: omp-release-watch
   cancel-in-progress: false
 
+env:
+  BRANCH: omp-strings/latest
+  GIT_AUTHOR_NAME: github-actions[bot]
+  GIT_COMMITTER_NAME: github-actions[bot]
+  GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+  GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+
 jobs:
-  extract:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.report.outputs.changed }}
+      tree: ${{ steps.candidate.outputs.tree }}
+      tip: ${{ steps.candidate.outputs.tip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Preserve pending translations and extract the release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          bash scripts/ci-rolling.sh
+          version="${VERSION:-$(npm view @oh-my-pi/pi-coding-agent version)}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          bun scripts/extract-omp.ts --version "$version"
+          # If only the version changed on an open PR, retain the version already checked in.
+          if git rev-parse --verify -q MERGE_HEAD >/dev/null; then
+            git show MERGE_HEAD:catalog/source.json > "$RUNNER_TEMP/previous.json"
+            if cmp -s <(jq -Sc .strings "$RUNNER_TEMP/previous.json") <(jq -Sc .strings catalog/source.json); then
+              cp "$RUNNER_TEMP/previous.json" catalog/source.json
+            fi
+          fi
+      - name: Compare with main
+        id: report
+        run: bun scripts/catalog.ts coverage --base HEAD --pr-report body.md | tee -a "$GITHUB_STEP_SUMMARY"
+      # GITHUB_TOKEN pull_request runs may require approval. Verify the candidate here,
+      # without write credentials, before pushing anything. Never run pull_request_target.
+      - name: Tests, catalog revision, Tern locales and latest omp load
+        if: steps.report.outputs.changed == 'true'
+        run: bash scripts/ci.sh --base HEAD
+      - name: Record checked tree and rolling tip
+        id: candidate
+        if: steps.report.outputs.changed == 'true'
+        run: |
+          git add catalog/source.json
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          echo "tip=$(git rev-parse --verify -q "origin/$BRANCH" || true)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.report.outputs.changed == 'true'
+        with:
+          name: checked-catalog
+          retention-days: 1
+          path: |
+            catalog/source.json
+            body.md
+
+  publish:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-
-      - name: Resolve version
-        id: version
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-catalog
+          path: ${{ runner.temp }}/checked
+      - name: Fast-forward only the checked candidate
+        env:
+          TREE: ${{ needs.check.outputs.tree }}
+          TIP: ${{ needs.check.outputs.tip }}
         run: |
-          version="${{ inputs.version }}"
-          if [ -z "$version" ]; then version="$(npm view @oh-my-pi/pi-coding-agent version)"; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          current="$(jq -r .omp catalog/source.json)"
-          echo "omp on npm: $version, catalog/source.json: $current"
-
-      - name: Extract strings
-        run: |
-          bun scripts/extract-omp.ts --version "${{ steps.version.outputs.version }}"
-          bun scripts/catalog.ts coverage --report coverage.md
-
-      - name: Open or update the pull request
+          [[ $(git rev-parse origin/main) == "$GITHUB_SHA" ]]
+          [[ $(git rev-parse --verify -q "origin/$BRANCH" || true) == "$TIP" ]]
+          bash scripts/ci-rolling.sh
+          cp "$RUNNER_TEMP/checked/catalog/source.json" catalog/source.json
+          git add catalog/source.json
+          [[ $(git write-tree) == "$TREE" ]]
+          if [[ -z "$TIP" || $(git rev-parse "$TIP^{tree}") != "$TREE" ]]; then
+            version=$(jq -er .omp catalog/source.json)
+            git commit -m "chore: omp $version 문구 추출"
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+      - name: Open or refresh the single translation PR
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if git diff --quiet -- catalog/source.json; then
-            echo "No new strings."
-            exit 0
-          fi
-          branch="omp-strings/$VERSION"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$branch"
-          git add catalog/source.json
-          git commit -m "chore: omp $VERSION 문구 추출"
-          git push --force origin "$branch"
-          title="omp $VERSION: 새 문구 번역"
-          {
-            echo "omp $VERSION에서 화면 문구를 다시 뽑았습니다. 아래 목록을 번역해 \`catalog/ko.json\`에 넣고(\`bun scripts/catalog.ts merge\`), 화면에 나오지 않는 문구는 \`catalog/skip.json\`에 넣으십시오."
-            echo
-            cat coverage.md
-          } > body.md
-          # GitHub caps PR bodies at 65,536 characters.
-          head -c 60000 body.md > body.trimmed.md
-          if gh pr view "$branch" --json number >/dev/null 2>&1; then
-            gh pr edit "$branch" --title "$title" --body-file body.trimmed.md
+          title="omp $(jq -er .omp catalog/source.json): 새 문구 번역"
+          body="$RUNNER_TEMP/checked/body.md"
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          pr=$(gh api "$pulls?state=open&base=main&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[0] // empty')
+          if [[ -z "$pr" ]]; then
+            gh pr create --head "$BRANCH" --base main --title "$title" --body-file "$body"
           else
-            gh pr create --head "$branch" --base main --title "$title" --body-file body.trimmed.md
+            [[ $(jq -r .user.login <<< "$pr") == 'github-actions[bot]' ]]
+            if [[ $(jq -r .title <<< "$pr") != "$title" || $(jq -r .body <<< "$pr") != "$(<"$body")" ]]; then
+              gh api --silent -X PATCH "$pulls/$(jq -r .number <<< "$pr")" -f title="$title" -F body="@$body"
+            fi
           fi

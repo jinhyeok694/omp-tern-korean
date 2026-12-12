@@ -1,21 +1,21 @@
 /**
  * Finds Korean text that wraps or overflows where omp's English does not.
  *
- *   bun scripts/layout-audit.ts capture --control PORT --out DIR [--size W,H] [--full]
+ *   bun scripts/layout-audit.ts capture --control /absolute/path/s.sock --out DIR [--size W,H] [--full]
  *   bun scripts/layout-audit.ts compare <korean-dir> <english-dir> [--json out.json]
  *
- * `capture` drives omp running in a headless Tern (`tern serve --control PORT`) through its screens
- * (the welcome screen, the palette's scope tabs, every settings tab, slash-command overlays, a failed
- * request) and writes each screen's element tree (`tern ctl tree`) as `DIR/NAME.tree.json`, with a
- * screenshot beside it in the serve's `--out` directory. Run it twice on the same Tern build and window
- * size: once with this plugin (`omp -e omp/index.ts`) and once without, then `compare` the two.
+ * Use `tern serve --control SOCKET --out SHOTS` with a fresh scratch home, no credentials or other
+ * extensions, OMP_SKIP_SETUP=1, OMP_KO_TERN=0 and OMP_KO_UPDATE=0. From the socket's directory:
+ *   $env:PI_CODING_AGENT_DIR="$pwd/agent"; omp --offline --no-extensions --no-session --model apex-local/apex-flash-1
+ * Use a dedicated agent/models.yml with only that model at http://127.0.0.1:1/v1. For Korean add
+ * `-e /absolute/path/omp/index.ts`. Do not share the control socket. Keep DIR/*.tree.json and
+ * SHOTS/serve/*.png private. Error capture uses local command validation, never a model prompt.
  *
  * `compare` matches elements by their place in the tree and reports Korean text that
  *   - `wrap`: is taller than the English it replaces (a label pushed onto a second line), or
  *   - `overflow`: sticks out past its parent's right or bottom edge further than the English did.
  * Findings are grouped by element kind, so one fix (a CSS rule, a shorter translation) covers a group.
- * Tern's own labels that this plugin draws with CSS `::before` are not elements: check those on the
- * screenshots.
+ * Compare the same viewport sizes and scenarios on the same Tern build.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -129,14 +129,28 @@ export function compareScreens(screen: string, korean: TreeNode[], english: Tree
 }
 
 function readTree(file: string): TreeNode[] {
-	return (JSON.parse(fs.readFileSync(file, "utf8")) as { tree: TreeNode[] }).tree;
+	const { tree } = JSON.parse(fs.readFileSync(file, "utf8"));
+	if (!Array.isArray(tree) || !tree.length) throw new Error(`Missing element tree: ${file}`);
+	return tree;
+}
+
+function screenFiles(dir: string): string[] {
+	const files = fs.readdirSync(dir);
+	if (files.some(file => file.startsWith(".capturing-"))) throw new Error(`Incomplete capture: ${dir}`);
+	return files.filter(file => file.endsWith(".tree.json")).sort();
 }
 
 export function compareDirs(koreanDir: string, englishDir: string, isTranslation: IsTranslation): Finding[] {
+	const korean = screenFiles(koreanDir);
+	const english = screenFiles(englishDir);
+	if (!korean.length || !english.length) throw new Error("No screens to compare");
+	if (korean.length !== english.length || korean.some((name, i) => name !== english[i])) {
+		const missing = korean.find(name => !english.includes(name)) ?? english.find(name => !korean.includes(name));
+		throw new Error(`Unpaired capture: ${missing}`);
+	}
 	const findings: Finding[] = [];
-	for (const file of fs.readdirSync(koreanDir).filter(name => name.endsWith(".tree.json")).sort()) {
+	for (const file of korean) {
 		const englishFile = path.join(englishDir, file);
-		if (!fs.existsSync(englishFile)) continue;
 		const screen = file.replace(/\.tree\.json$/, "");
 		findings.push(...compareScreens(screen, readTree(path.join(koreanDir, file)), readTree(englishFile), isTranslation));
 	}
@@ -160,102 +174,237 @@ function catalogCheck(): IsTranslation {
 
 // ─── Capture ───────────────────────────────────────────────────────────────
 
-const SLASH_SCREENS = [
-	"/hotkeys", "/model", "/agents", "/usage", "/mcp", "/skills", "/extensions", "/plugins", "/context", "/session",
-	"/tree", "/resume", "/changelog", "/ssh", "/memory", "/todo", "/queue", "/debug", "/jobs", "/tools", "/providers",
-	"/status", "/hub", "/dirs", "/computer", "/advisor", "/prewalk", "/modelpreset", "/marketplace", "/installed",
-	"/trace", "/visible", "/disposition", "/ultra", "/ratchet", "/loop", "/fast", "/slow", "/plan", "/effort", "/security", "/git",
-];
-const QUICK_SCREENS = ["/hotkeys", "/model", "/agents", "/usage", "/context", "/tree", "/debug", "/hub", "/loop", "/plan"];
-/** Commands above that toggle a mode: run once more at the end to leave omp as it was. */
-const TOGGLES = ["/loop", "/fast", "/slow", "/plan"];
+// Reviewed against omp 19.5.1. Never submit a dynamically discovered command: unknown slashes can
+// fall through to a model, and some real commands toggle settings, start work or call a model.
+const QUICK = ["hotkeys", "model", "agents", "login", "tree", "context", "usage", "perf"] as const;
+const FULL = [
+	"setup", "resume", "extensions", "debug", "hub", "session", "tools", "dirs", "changelog", "mcp",
+	"jobs", "todo", "plugins", "marketplace", "modelpreset", "effort", "skills", "schedule list",
+] as const;
+// Missing search terms trigger ctx.showError before the registry client is opened.
+const ERROR_COMMAND = "skills search";
+type Command = (typeof QUICK)[number] | (typeof FULL)[number] | "settings" | typeof ERROR_COMMAND;
 
-function ctl(port: string, ...args: string[]): string {
-	const result = Bun.spawnSync(["tern", "ctl", "--control", port, ...args]);
-	return result.stdout.toString();
-}
+type Reply = {
+	ok: boolean;
+	error?: string;
+	tree?: TreeNode[];
+	focused?: { id: number; running: string };
+	palette?: string | null;
+	path?: string;
+	png?: string;
+	size?: number[];
+};
 
-const sleep = (ms: number) => Bun.sleepSync(ms);
+const HEADLESS_PROBE = "webreports .sf-editor";
 
-function editorEmpty(port: string): boolean {
-	try {
-		return (JSON.parse(ctl(port, "tree", ".sf-editor.empty")) as { count?: number }).count === 1;
-	} catch {
-		return false;
+export function checkReply(line: string, exitCode: number, reply: Reply): Reply {
+	// Unlike `stats`, this documented inspection distinguishes serve from a live --control
+	// window. Only this precise negative capability is evidence of a headless session.
+	if (line === HEADLESS_PROBE) {
+		if (exitCode === 1 && reply.ok === false && (reply.error === "a headless session shows no pages" ||
+			reply.error === "헤드리스 세션에서는 페이지를 표시하지 않습니다.")) return reply;
+		throw new Error("Refusing to control a non-headless Tern window");
 	}
+	if (exitCode !== 0 || reply.ok !== true) throw new Error(`tern ctl ${line}: ${reply.error ?? exitCode}`);
+	return reply;
 }
 
-function clearEditor(port: string): void {
-	if (editorEmpty(port)) return;
-	ctl(port, "key", "End");
-	for (let i = 0; i < 24; i++) ctl(port, "key", "Backspace");
-}
-
-/** Types a line into omp's composer, only when the composer is empty (never sends a half-typed prompt). */
-function send(port: string, line: string, waitMs: number): boolean {
-	clearEditor(port);
-	if (!editorEmpty(port)) return false;
-	ctl(port, `type ${JSON.stringify(line)}`);
-	ctl(port, "key", "Enter");
-	sleep(waitMs);
-	return true;
-}
-
-function dismiss(port: string): void {
-	ctl(port, "key", "Escape");
-	sleep(400);
-	ctl(port, "key", "Escape");
-	sleep(400);
-	clearEditor(port);
-}
-
-function capture(port: string, out: string, size: [number, number], full: boolean): void {
-	fs.mkdirSync(out, { recursive: true });
-	const tag = `-${size[0]}x${size[1]}`;
-	const save = (name: string) => {
-		fs.writeFileSync(path.join(out, `${name}${tag}.tree.json`), ctl(port, "tree"));
-		ctl(port, `shot ${name}${tag}`);
-		console.log(`${name}${tag}`);
+function control(socket: string): (line: string) => Reply {
+	if (!path.isAbsolute(socket) || /[\r\n]/.test(socket)) throw new Error("Use an absolute Tern socket path, not a port");
+	return line => {
+		const result = Bun.spawnSync(["tern", "ctl", "--control", socket, line], { timeout: 25_000 });
+		if (!result.stdout.length) throw new Error(`No response to tern ctl ${line} (exit ${result.exitCode})`);
+		return checkReply(line, result.exitCode, JSON.parse(result.stdout.toString()));
 	};
-	ctl(port, "resize", String(size[0]), String(size[1]));
-	for (let i = 0; i < 40 && !editorEmpty(port); i++) sleep(1000);
-	if (!editorEmpty(port)) throw new Error("omp did not reach an empty composer");
-	save("start");
+}
 
-	ctl(port, "palette");
-	sleep(800);
-	for (let scope = 1; scope <= 7; scope++) {
-		save(`palette${scope}`);
-		ctl(port, "key", "Tab");
-		sleep(400);
+export function assertIsolatedLaunch(running: string, models: string): void {
+	// An explicit, private agent directory is essential: `serve` can drop inherited env vars,
+	// and --offline alone does NOT hide the user's accounts from /usage or /login.
+	const prefix = /^(?:\$env:PI_CODING_AGENT_DIR="\$pwd\/agent"; |PI_CODING_AGENT_DIR="\$PWD\/agent" )omp --offline --no-extensions --no-session --model apex-local\/apex-flash-1(?: -e [\w.:/\\-]+[\\/]omp[\\/]index\.ts)?$/;
+	if (!prefix.test(running)) throw new Error("Expected isolated offline omp launch (see layout-audit.ts)");
+	const config = Bun.YAML.parse(models) as { providers?: Record<string, { baseUrl?: string; models?: { id: string }[] }> };
+	const provider = config?.providers?.["apex-local"];
+	if (!provider || Object.keys(config.providers!).length !== 1 || provider.baseUrl !== "http://127.0.0.1:1/v1" ||
+		provider.models?.length !== 1 || provider.models[0]?.id !== "apex-flash-1") throw new Error("Expected a loopback-only audit model");
+}
+
+function has(node: TreeNode, cls: string): boolean {
+	return node.class?.split(" ").includes(cls) ?? false;
+}
+
+function elements(tree: TreeNode[], cls: string): TreeNode[] {
+	const found: TreeNode[] = [];
+	const visit = (node: TreeNode) => {
+		if (has(node, cls)) found.push(node);
+		node.children?.forEach(visit);
+	};
+	tree.forEach(visit);
+	return found;
+}
+
+function text(node: TreeNode): string {
+	return node.text ?? node.children?.map(text).join("") ?? "";
+}
+
+function dialog(tree: TreeNode[]): TreeNode | undefined {
+	return elements(tree, "sf-picker")[0] ?? elements(tree, "sf-window")[0] ??
+		elements(tree, "sf-overlay").find(node => !has(node, "at-caret")) ??
+		// /debug replaces the dock composer with an inline list, not an overlay.
+		elements(elements(tree, "sf-dock"), "sf-list")[0];
+}
+
+/** Selector replies include ghost completions; only the full tree separates them from real input. */
+export function composerMatches(tree: TreeNode[], expected = ""): boolean {
+	const editors = elements(tree, "sf-editor");
+	const editor = editors[0];
+	if (editors.length !== 1 || !editor || !has(editor, "focused") || dialog(tree) || elements(tree, "tn-pl-scope").length) return false;
+	const fields = elements(editors, "sf-ed-text");
+	return fields.length === 1 && (fields[0]!.text ?? "") === expected && has(editor, "empty") === !expected;
+}
+
+/** Observe the result, not changes in a clock, spinner, or the command's own autocomplete menu. */
+function messages(tree: TreeNode[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const node of [...elements(tree, "toast"), ...elements(elements(tree, "sf-main"), "sf-row")]) {
+		const value = text(node);
+		if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
 	}
-	ctl(port, "key", "Escape");
-	sleep(500);
+	return counts;
+}
 
-	if (send(port, "/settings", 3000)) {
-		// Every page button of the settings sheet, wherever its group puts it.
-		const tabs = (JSON.parse(ctl(port, "tree", "button.nav-row") || "{}") as { nodes?: { rect: number[] }[] }).nodes ?? [];
-		tabs.forEach((tab, index) => {
-			const [x, y, w, h] = tab.rect as [number, number, number, number];
-			ctl(port, "click", String(Math.round(x + w / 2)), String(Math.round(y + h / 2)));
-			sleep(600);
-			save(`settings${index + 1}`);
+function opened(command: Command, tree: TreeNode[], before: Map<string, number>): boolean {
+	const panel = dialog(tree);
+	if (panel) {
+		if (command === "settings") return has(panel, "sf-prefs");
+		if (command === "tree") return has(panel, "lay-tree");
+		if (command === "debug") return has(panel, "sf-list");
+		if (command === "perf") return text(panel).includes("CPU");
+		return command !== ERROR_COMMAND && !!text(panel);
+	}
+	if (!["usage", "perf", "todo", "plugins", "modelpreset", "effort", "skills", "schedule list", ERROR_COMMAND].includes(command)) return false;
+	if (!composerMatches(tree)) return false;
+	for (const [message, count] of messages(tree)) {
+		if (count <= (before.get(message) ?? 0)) continue;
+		if (command === ERROR_COMMAND && !message.includes("/skills search <query>")) continue;
+		if (command === "perf" && !message.includes("CPU")) continue;
+		return true;
+	}
+	return false;
+}
+
+export function assertShot(reply: Reply, name: string, size: [number, number], started: number): void {
+	const { png } = reply;
+	if (!png || path.basename(png) !== `${name}.png` || size.some((n, i) => reply.size?.[i] !== n)) {
+		throw new Error(`Missing or wrong screenshot: ${name}`);
+	}
+	const stat = fs.statSync(png);
+	if (!stat.isFile() || stat.size < 24 || stat.mtimeMs < started) throw new Error(`Stale or empty screenshot: ${name}`);
+}
+
+function capture(socket: string, out: string, size: [number, number], full: boolean): void {
+	if (size.some(n => !Number.isSafeInteger(n) || n < 1)) throw new Error("Expected positive integer width,height");
+	const ctl = control(socket);
+	ctl(HEADLESS_PROBE);
+	const pane = ctl("state").focused;
+	if (!pane?.running) throw new Error("No running omp pane");
+	assertIsolatedLaunch(pane.running, fs.readFileSync(path.join(path.dirname(socket), "agent", "models.yml"), "utf8"));
+	const checkPane = () => {
+		const state = ctl("state");
+		if (state.focused?.id !== pane.id || state.focused.running !== pane.running || state.palette !== null) {
+			throw new Error("Lost focus on the isolated omp pane");
+		}
+	};
+	const snapshot = () => {
+		const { tree } = ctl("tree");
+		if (!Array.isArray(tree) || !tree.length) throw new Error("Missing Tern element tree");
+		return tree;
+	};
+	const until = (what: string, ready: (tree: TreeNode[]) => boolean, timeout = 6000) => {
+		const deadline = Date.now() + timeout;
+		do {
+			const tree = snapshot();
+			if (ready(tree)) return tree;
+			Bun.sleepSync(80);
+		} while (Date.now() < deadline);
+		throw new Error(`Did not reach ${what}`);
+	};
+	const empty = () => until("a single empty focused composer", tree => composerMatches(tree));
+	const open = (command: Command) => {
+		checkPane();
+		const before = messages(empty());
+		const line = `/${command}`;
+		ctl(`type ${JSON.stringify(line)}`);
+		const typed = until(`exact input ${line}`, tree => composerMatches(tree, line));
+		// Enter on autocomplete may pick a subcommand instead of executing the typed line.
+		if (elements(typed, "at-caret").length) ctl("key Escape");
+		checkPane();
+		const tree = snapshot();
+		if (!composerMatches(tree, line) || elements(tree, "at-caret").length) throw new Error(`Unsafe composer before ${line}`);
+		ctl("key Enter");
+		return until(`${line} result`, tree => opened(command, tree, before), 12_000);
+	};
+	const dismiss = (tree: TreeNode[]) => {
+		if (dialog(tree)) ctl("key Escape");
+		empty();
+	};
+
+	const tag = `-${size[0]}x${size[1]}`;
+	fs.mkdirSync(out, { recursive: true });
+	if (screenFiles(out).some(name => name.endsWith(`${tag}.tree.json`))) throw new Error(`Use a fresh capture directory: ${out}`);
+	const marker = path.join(out, `.capturing${tag}`);
+	const save = (screen: string, tree: TreeNode[]) => {
+		const name = screen + tag;
+		const started = Date.now();
+		assertShot(ctl(`shot ${name}`), name, size, started);
+		fs.writeFileSync(path.join(out, `${name}.tree.json`), JSON.stringify({ tree }), { flag: "wx" });
+		console.log(name);
+	};
+	checkPane();
+	empty();
+	fs.writeFileSync(marker, "", { flag: "wx" });
+	// `size` settles the resize; scale 1 avoids rendering four times the requested pixels.
+	ctl(`size ${size[0]} ${size[1]} 1`);
+	save("start", empty());
+
+	ctl("palette");
+	let tree = until("palette tabs", tree => elements(tree, "tn-pl-scope").length > 0);
+	const scopes = elements(tree, "tn-pl-scope");
+	const first = scopes.findIndex(tab => has(tab, "on"));
+	if (first < 0) throw new Error("No active palette scope");
+	for (let i = 0; i < scopes.length; i++) {
+		const index = (first + i) % scopes.length;
+		if (i) ctl("key Tab");
+		tree = until(`palette scope ${index + 1}`, tree => {
+			const tabs = elements(tree, "tn-pl-scope");
+			return tabs.length === scopes.length && has(tabs[index]!, "on") && text(tabs[index]!) === text(scopes[index]!);
 		});
+		save(`palette${index + 1}`, tree);
 	}
-	dismiss(port);
-
-	const screens = full ? SLASH_SCREENS : QUICK_SCREENS;
-	for (const command of screens) {
-		if (send(port, command, 3000)) save(command.slice(1));
-		dismiss(port);
+	ctl("key Escape");
+	tree = open("settings");
+	const pages = elements(tree, "nav-row");
+	if (!pages.length) throw new Error("No settings tabs");
+	for (let i = 0; i < pages.length; i++) {
+		const current = elements(tree, "nav-row")[i];
+		if (!current || current.tag !== "button" || current.title !== pages[i]!.title) throw new Error("Settings navigation changed");
+		if (!has(current, "on")) {
+			const [x, y, w, h] = current.rect;
+			const point = `${Math.round(x + w / 2)} ${Math.round(y + h / 2)}`;
+			if (!ctl(`pick ${point}`).path?.includes("button.nav-row")) throw new Error(`Settings tab ${i + 1} is not clickable`);
+			ctl(`click ${point}`);
+			tree = until(`settings tab ${i + 1}`, tree => elements(tree, "nav-row").some((tab, j) => j === i && has(tab, "on")));
+		}
+		save(`settings${i + 1}`, tree);
 	}
-	for (const command of TOGGLES.filter(toggle => screens.includes(toggle))) {
-		send(port, command, 2000);
-		dismiss(port);
+	dismiss(tree);
+	for (const command of [...QUICK, ...(full ? FULL : []), ERROR_COMMAND] as const) {
+		tree = open(command);
+		save(command === ERROR_COMMAND ? "error" : command.split(" ")[0]!, tree);
+		dismiss(tree);
 	}
-	// A prompt the model cannot answer leaves the error card and the retry row.
-	if (send(port, "hi", 40_000)) save("error");
-	dismiss(port);
+	fs.unlinkSync(marker);
 }
 
 // ─── CLI ───────────────────────────────────────────────────────────────────
@@ -268,11 +417,12 @@ function arg(name: string): string | undefined {
 if (import.meta.main) {
 	const [command, ...rest] = process.argv.slice(2);
 	if (command === "capture") {
-		const port = arg("--control");
+		const socket = arg("--control");
 		const out = arg("--out");
-		if (!port || !out) throw new Error("usage: capture --control PORT --out DIR [--size W,H] [--full]");
-		const [width, height] = (arg("--size") ?? "1280,800").split(",").map(Number);
-		capture(port, out, [width!, height!], process.argv.includes("--full"));
+		const size = arg("--size") ?? "1280,800";
+		if (!socket || !out || !/^\d+,\d+$/.test(size)) throw new Error("usage: capture --control SOCKET --out DIR [--size W,H] [--full]");
+		const [width, height] = size.split(",").map(Number);
+		capture(socket, out, [width!, height!], process.argv.includes("--full"));
 	} else if (command === "compare") {
 		const [koreanDir, englishDir] = rest.filter((item, index) => !item.startsWith("--") && rest[index - 1] !== "--json");
 		if (!koreanDir || !englishDir) throw new Error("usage: compare <korean-dir> <english-dir> [--json out.json]");

@@ -63,6 +63,9 @@ const UI_KEYS: Record<string, true> = {
 	emptyMessage: true,
 	doneLabel: true,
 	activeLabel: true,
+	confirmLabel: true,
+	cancelLabel: true,
+	t: true, // TSP span text (`{ t: "Loading…", s: "dim" }`)
 	tip: true,
 	reason: true,
 	body: true,
@@ -113,6 +116,7 @@ const UI_CALLEES: Record<string, true> = {
 	overlayCard: true,
 	previewSection: true,
 	footnote: true,
+	style: true,
 	fg: true,
 };
 
@@ -176,6 +180,8 @@ const CODING_AGENT_UI_DIRS = [
 	"src/config/",
 	"src/extensibility/custom-commands/",
 	"src/debug/",
+	"src/perf/report.ts",
+	"src/session/scheduled-prompts.ts",
 	"src/cli/git-tui",
 	"src/autoresearch/dashboard",
 ];
@@ -201,6 +207,13 @@ const NON_UI_KEYS: Record<string, true> = {
 	usageText: true,
 	// Machine props of JSX elements (`<row role="omp.hint" key="hint" tone="muted" />`).
 	role: true,
+	class: true,
+	className: true,
+	style: true,
+	textStyle: true,
+	s: true,
+	id: true,
+	click: true,
 	nodeKey: true,
 	tone: true,
 	icon: true,
@@ -208,7 +221,7 @@ const NON_UI_KEYS: Record<string, true> = {
 	lang: true,
 };
 
-const SKIP_PATH = /(\.test\.tsx?$|\.d\.ts$|\/test\/|\/gallery-fixtures\/|\/prompts\/|\/__fixtures__\/|\/modes\/rpc\/|\/modes\/acp\/)/;
+const SKIP_PATH = /(\.test\.tsx?$|\.d\.ts$|\/test\/|\/gallery-fixtures\/|\/prompts\/|\/__fixtures__\/|\/modes\/(?:rpc\/|acp\/|print-mode\.ts$))/;
 
 function arg(name: string): string | undefined {
 	const index = process.argv.indexOf(name);
@@ -288,6 +301,9 @@ function contextOf(node: ts.Node): { key?: string; callee?: string; skip?: boole
 			const target = callee.expression;
 			if (ts.isIdentifier(target) && (target.text === "logger" || target.text === "console")) return { skip: true };
 		}
+		// span(text, style), seg(text, style), theme.style(style, text).
+		if ((name === "span" || name === "seg") && child === parent.arguments?.[1]) return { skip: true };
+		if ((name === "style" || name === "fg" || name === "bg") && parent.arguments?.[1] && child === parent.arguments[0]) return { skip: true };
 		return { callee: name };
 	}
 	if (ts.isReturnStatement(parent) || ts.isArrowFunction(parent)) return { key: "return" };
@@ -624,10 +640,15 @@ function rowLine(items: RowItem[]): Piece[] | undefined {
 }
 
 // Markup means a closing tag or a tag with attributes: `<name>` and `<task>` are argument placeholders in help text.
-const CODE_LIKE = /(=>|\$\{|^\s*\{(?!\d+\})|^\s*\[(?![A-Za-z{])|(?:;|\{|(?<!\{\d{1,3})\})\s*$|\\[nt]|^#!|^\s*import |\bfunction\b|\bconst\b|\breturn\b|="|<\/[a-z]+>|<[a-z]+\s+[a-z-]+=)/;
+const CODE_LIKE = /(=>|\$\{|^\s*\{(?!\d+\})|^\s*\[(?![A-Za-z{])|(?:;|\{|(?<!\{\d{1,3})\})\s*$|\\[nt]|^#!|^\s*import |\bfunction\b|\bconst\b|^return\b|="|<\/[a-z]+>|<[a-z]+\s+[a-z-]+=)/;
 const PATH_LIKE = /^[\w.~@$%-]*[\\/][\w./\\@*$%-]*$/;
 const IDENT_LIKE = /^[a-z0-9_.:@/#-]+$/;
 const CAPITALIZED_WORD = /^[A-Z][a-z]+(?:[-'][A-Za-z]+)?[.:…?!]?$/;
+// A style may live in a variable or lookup table, far from the span that uses it.
+const STYLE_MARKER = /^(?:accent|strong|dim|muted|em|mono|num|del|ins)$/;
+const STYLE_NAME = /^(?:key|code|icon|link|path|text|success|warning|error|(?:statusLine|syntax|toolDiff)[A-Z]\w*|toolTitle|customMessageLabel|thinkingText)$/;
+// Only a compact identifier, never prose containing one (`Saved @s:{0}`, `Error: {0}`).
+const INTERNAL_TEMPLATE = /^(?=.*[:.=])(?:[a-z]|\{\d+\})(?:[\w.:=/*+-]|\{\d+\})+$/;
 
 /** Whether `text` reads as UI copy: words a person reads, not an identifier, a path, a pattern or code. */
 export function isUiText(text: string, template: boolean, uiContext: boolean): boolean {
@@ -636,6 +657,8 @@ export function isUiText(text: string, template: boolean, uiContext: boolean): b
 	if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(core)) return false;
 	if (core.includes("://") && !core.includes(" ")) return false;
 	if (CODE_LIKE.test(core)) return false;
+	if (/^(?:PRAGMA\s+\w+|SELECT\s+.+\s+FROM\s+\w+|(?:"\w+"|number|string)\s*(?:\||>=?)\s*(?:number|string|null|\d+)$)/.test(core)) return false;
+	if (template && (INTERNAL_TEMPLATE.test(core) || /^(?:rgb|rgba|hsl|hsla|var|tab\.\w+)\([^()]*\)$/.test(core))) return false;
 	const literal = template ? core.replace(/\{\d+\}/g, " ") : core;
 	const letters = literal.match(/[A-Za-z]/g)?.length ?? 0;
 	if (letters < 2) return false;
@@ -650,27 +673,31 @@ export function isUiText(text: string, template: boolean, uiContext: boolean): b
 		return uiContext;
 	}
 	if (PATH_LIKE.test(core)) return false;
+	// `error code` and `link text` are also valid labels; require a distinct style marker.
+	if (!template && words.some(word => STYLE_MARKER.test(word)) && words.every(word => STYLE_MARKER.test(word) || STYLE_NAME.test(word))) return false;
 	// Mostly identifiers or flags (`--model <id>`, `foo.bar baz.qux`). Punctuation a placeholder left
 	// behind (`on ({0}/{1})` → `( / )`) is neither.
 	const tokens = words.filter(word => /[A-Za-z0-9]/.test(word));
 	const plain = tokens.filter(word => /^[A-Za-z][a-z]*[,.:;!?…)]*$/.test(word) || /^\(?[A-Za-z][a-z']+/.test(word)).length;
-	if (plain / tokens.length < 0.5) return false;
+	// A label can introduce several protocol names (e.g. Browser CDP URL).
+	if (plain / tokens.length < 0.5 && !(uiContext && plain > 0 && tokens.every(word => /^[A-Za-z]+$/.test(word)))) return false;
 	return true;
 }
 
 /**
- * The welcome screen's tips (`src/prompt/tips.txt`, one per line) as Tern shows them: `[NO-TERN]` tips are
- * dropped there, the `[NEW]` marker becomes a separate tag, key placeholders (`{key:alt+p}`) become the
+ * The welcome screen may pick a tip before a Tern surface is live. Strip both markers; even
+ * `[NO-TERN]` tips can reach Tern. Key placeholders (`{key:alt+p}`) become the
  * formatted key and links (`[label](url)`) separate link spans — both `{n}` here.
  */
 function tipLines(root: string, pkg: string): Array<[string, string]> {
-	const file = path.join(root, "src", "prompt", "tips.txt");
-	if (!fs.existsSync(file)) return [];
-	const rel = `${pkg}/src/prompt/tips.txt`;
+	const location = ["src/ui/welcome/tips.txt", "src/prompt/tips.txt"].find(name => fs.existsSync(path.join(root, name)));
+	if (!location) return [];
+	const file = path.join(root, location);
+	const rel = `${pkg}/${location}`;
 	const tips: Array<[string, string]> = [];
 	for (const raw of fs.readFileSync(file, "utf8").split("\n")) {
-		const line = raw.trim();
-		if (line.length === 0 || line.startsWith("[NO-TERN]")) continue;
+		const line = raw.trim().replace(/^\[NO-TERN\]\s*/, "");
+		if (line.length === 0) continue;
 		let index = 0;
 		const en = line
 			.replace(/\s*\[NEW\]\s*$/, "")
@@ -680,6 +707,96 @@ function tipLines(root: string, pkg: string): Array<[string, string]> {
 	return tips;
 }
 
+/** Collect one shipped file, using its package-relative path to distinguish UI and model-facing code. */
+export function collectSource(found: Map<string, SourceString>, rel: string, text: string): void {
+	const uiFile =
+		rel.startsWith("pi-tui/") ||
+		CODING_AGENT_UI_DIRS.some(dir => rel.includes(`/${dir}`)) ||
+		/(^|[/-])settings(-[\w-]+)?\.ts$/.test(rel); // settings.ts, title-settings.ts, settings-defs.ts
+	const nonUi = rel.startsWith("pi-coding-agent/") && CODING_AGENT_NON_UI.test(`/${rel}`) && !/settings(-[\w-]+)?\.ts$/.test(rel);
+	const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true);
+	const add = (text: string, template: boolean, context: ReturnType<typeof contextOf>, uiContext: boolean) => {
+		if (!isUiText(text, template, uiContext)) return;
+		const en = text.trim();
+		let entry = found.get(en);
+		if (!entry) {
+			entry = { en, kind: template ? "template" : "exact", files: [], contexts: [] };
+			found.set(en, entry);
+		}
+		if (!entry.files.includes(rel)) entry.files.push(rel);
+		const label = context.key ?? (context.callee ? `${context.callee}()` : "");
+		if (label && !entry.contexts.includes(label)) entry.contexts.push(label);
+	};
+	/** Where a literal counts: in UI files, or in a UI call or UI property anywhere but model-facing code. */
+	const judge = (node: ts.Node) => {
+		const context = contextOf(node);
+		const excluded =
+			context.skip === true ||
+			(context.callee !== undefined && (NON_UI_CALLEES[context.callee] === true || context.callee === "doc")) ||
+			(context.key !== undefined && NON_UI_KEYS[context.key] === true);
+		const uiContext =
+			(context.key !== undefined && UI_KEYS[context.key] === true) ||
+			(context.callee !== undefined && UI_CALLEES[context.callee] === true);
+		const counts =
+			!excluded &&
+			(uiFile || (context.callee !== undefined && DIRECT_UI_CALLEES[context.callee] === true) || (!nonUi && uiContext));
+		return { context, uiContext, counts };
+	};
+	const addVariants = (pieces: Piece[], context: ReturnType<typeof contextOf>, uiContext: boolean) => {
+		for (const variant of expand(pieces)) add(variant, /\{\d+\}/.test(variant), context, uiContext);
+	};
+	const visit = (node: ts.Node): void => {
+		// Ignore the entire expression, including nested class builders and their arguments.
+		// Only JSX `key` is structural; an object `key` can be a displayed label ("Saved in").
+		if (ts.isJsxAttribute(node)) {
+			const name = node.name.getText();
+			if (name === "key" || NON_UI_KEYS[name] === true) return;
+		}
+		// A line drawn as spans or as a row of text and keycap nodes.
+		if (ts.isArrayLiteralExpression(node) && !nonUi) {
+			const spans = spanArrayPieces(node);
+			const row = spans ? undefined : rowPieces(node.elements);
+			const pieces = spans ?? row;
+			if (pieces) addVariants(pieces, { key: spans ? "spans" : "row" }, true);
+		}
+		// A row written in JSX: `<row><kbd … /><text text="Edit" /></row>`.
+		if (ts.isJsxElement(node) && !nonUi && node.openingElement.tagName.getText() === "row") {
+			const row = jsxRowPieces(node);
+			if (row) addVariants(row, { key: "row" }, true);
+		}
+		// A row's children pushed in one call: `checked.push(text(…), elapsed(…), text(…))`.
+		if (ts.isCallExpression(node) && !nonUi && node.arguments.length >= 2 && calleeName(node) === "push") {
+			const row = rowPieces(node.arguments);
+			if (row) addVariants(row, { key: "row" }, true);
+		}
+		// A `+` chain mixing literals with values or choices.
+		if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+			const parent = node.parent;
+			const top = !(ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.PlusToken) && !ts.isParenthesizedExpression(parent);
+			const pieces = top ? piecesOf(node) : undefined;
+			if (pieces && pieces.some(piece => !("text" in piece))) {
+				const { context, uiContext, counts } = judge(node);
+				if (counts) addVariants(pieces, context, uiContext);
+			}
+		}
+		const literal = literalText(node);
+		if (literal) {
+			const { context, uiContext, counts } = judge(node);
+			if (counts) {
+				add(literal.text, literal.template, context, uiContext);
+				// Every variant of the values the code spells out (`${on ? "enabled" : "disabled"}`).
+				if (ts.isTemplateExpression(node)) {
+					const pieces = piecesOf(node);
+					if (pieces?.some(piece => "choices" in piece)) addVariants(pieces, context, uiContext);
+				}
+			}
+			if (!ts.isTemplateExpression(node)) return;
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+}
+
 export async function extract(version: string, workdir: string): Promise<SourceFile> {
 	const found = new Map<string, SourceString>();
 	for (const pkg of PACKAGES) {
@@ -687,86 +804,7 @@ export async function extract(version: string, workdir: string): Promise<SourceF
 		for (const file of walk(path.join(root, "src"))) {
 			const rel = `${pkg}/${path.relative(root, file).replaceAll("\\", "/")}`;
 			if (SKIP_PATH.test(`/${rel}`)) continue;
-			const uiFile =
-				pkg === "pi-tui" ||
-				CODING_AGENT_UI_DIRS.some(dir => rel.includes(`/${dir}`)) ||
-				/(^|[/-])settings(-[\w-]+)?\.ts$/.test(rel); // settings.ts, title-settings.ts, settings-defs.ts
-			const nonUi = pkg === "pi-coding-agent" && CODING_AGENT_NON_UI.test(`/${rel}`) && !/settings(-[\w-]+)?\.ts$/.test(rel);
-			const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-			const add = (text: string, template: boolean, context: ReturnType<typeof contextOf>, uiContext: boolean) => {
-				if (!isUiText(text, template, uiContext)) return;
-				const en = text.trim();
-				let entry = found.get(en);
-				if (!entry) {
-					entry = { en, kind: template ? "template" : "exact", files: [], contexts: [] };
-					found.set(en, entry);
-				}
-				if (!entry.files.includes(rel)) entry.files.push(rel);
-				const label = context.key ?? (context.callee ? `${context.callee}()` : "");
-				if (label && !entry.contexts.includes(label)) entry.contexts.push(label);
-			};
-			/** Where a literal counts: in UI files, or in a UI call or UI property anywhere but model-facing code. */
-			const judge = (node: ts.Node) => {
-				const context = contextOf(node);
-				const excluded =
-					context.skip === true ||
-					(context.callee !== undefined && (NON_UI_CALLEES[context.callee] === true || context.callee === "doc")) ||
-					(context.key !== undefined && NON_UI_KEYS[context.key] === true);
-				const uiContext =
-					(context.key !== undefined && UI_KEYS[context.key] === true) ||
-					(context.callee !== undefined && UI_CALLEES[context.callee] === true);
-				const counts =
-					!excluded &&
-					(uiFile || (context.callee !== undefined && DIRECT_UI_CALLEES[context.callee] === true) || (!nonUi && uiContext));
-				return { context, uiContext, counts };
-			};
-			const addVariants = (pieces: Piece[], context: ReturnType<typeof contextOf>, uiContext: boolean) => {
-				for (const variant of expand(pieces)) add(variant, /\{\d+\}/.test(variant), context, uiContext);
-			};
-			const visit = (node: ts.Node): void => {
-				// A line drawn as spans or as a row of text and keycap nodes.
-				if (ts.isArrayLiteralExpression(node) && !nonUi) {
-					const spans = spanArrayPieces(node);
-					const row = spans ? undefined : rowPieces(node.elements);
-					const pieces = spans ?? row;
-					if (pieces) addVariants(pieces, { key: spans ? "spans" : "row" }, true);
-				}
-				// A row written in JSX: `<row><kbd … /><text text="Edit" /></row>`.
-				if (ts.isJsxElement(node) && !nonUi && node.openingElement.tagName.getText() === "row") {
-					const row = jsxRowPieces(node);
-					if (row) addVariants(row, { key: "row" }, true);
-				}
-				// A row's children pushed in one call: `checked.push(text(…), elapsed(…), text(…))`.
-				if (ts.isCallExpression(node) && !nonUi && node.arguments.length >= 2 && calleeName(node) === "push") {
-					const row = rowPieces(node.arguments);
-					if (row) addVariants(row, { key: "row" }, true);
-				}
-				// A `+` chain mixing literals with values or choices.
-				if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-					const parent = node.parent;
-					const top = !(ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.PlusToken) && !ts.isParenthesizedExpression(parent);
-					const pieces = top ? piecesOf(node) : undefined;
-					if (pieces && pieces.some(piece => !("text" in piece))) {
-						const { context, uiContext, counts } = judge(node);
-						if (counts) addVariants(pieces, context, uiContext);
-					}
-				}
-				const literal = literalText(node);
-				if (literal) {
-					const { context, uiContext, counts } = judge(node);
-					if (counts) {
-						add(literal.text, literal.template, context, uiContext);
-						// Every variant of the values the code spells out (`${on ? "enabled" : "disabled"}`).
-						if (ts.isTemplateExpression(node)) {
-							const pieces = piecesOf(node);
-							if (pieces?.some(piece => "choices" in piece)) addVariants(pieces, context, uiContext);
-						}
-					}
-					if (!ts.isTemplateExpression(node)) return;
-				}
-				ts.forEachChild(node, visit);
-			};
-			visit(source);
+			collectSource(found, rel, fs.readFileSync(file, "utf8"));
 		}
 		for (const [en, rel] of tipLines(root, pkg)) {
 			if (!found.has(en)) found.set(en, { en, kind: /\{\d+\}/.test(en) ? "template" : "exact", files: [rel], contexts: ["tip"] });
