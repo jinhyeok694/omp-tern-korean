@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"omp": "19.5.1",
+	"omp": "19.6.1",
 	"strings": [
 		{
 			"en": "!op read op://dev/github/token",
@@ -580,6 +580,16 @@
 			]
 		},
 		{
+			"en": "(no preset: configured role models)",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"var:NO_PRESET_OPTION"
+			]
+		},
+		{
 			"en": "(no text)",
 			"kind": "exact",
 			"files": [
@@ -772,16 +782,6 @@
 		},
 		{
 			"en": "({0})  Search:",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/ui/styles/pickers/hook.ts"
-			],
-			"contexts": [
-				"style()"
-			]
-		},
-		{
-			"en": "({0})  Type to search",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/ui/styles/pickers/hook.ts"
@@ -7684,6 +7684,16 @@
 			]
 		},
 		{
+			"en": "Audio paste is not supported in this prompt",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/input-controller.ts"
+			],
+			"contexts": [
+				"showStatus()"
+			]
+		},
+		{
 			"en": "Authentication failed for \"{0}\": {1}",
 			"kind": "template",
 			"files": [
@@ -8635,10 +8645,10 @@
 			"en": "Background job output",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
+				"pi-coding-agent/src/ui/tools/wait.tsx"
 			],
 			"contexts": [
-				"var:label"
+				"return"
 			]
 		},
 		{
@@ -9994,6 +10004,16 @@
 			]
 		},
 		{
+			"en": "Cache-read tokens",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Call in the devs for an exorcism? Tool name + the spooky bit, nothing personal.",
 			"kind": "exact",
 			"files": [
@@ -10719,6 +10739,16 @@
 			],
 			"contexts": [
 				"head"
+			]
+		},
+		{
+			"en": "Caution",
+			"kind": "exact",
+			"files": [
+				"pi-tui/src/text/markdown/directives.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -16070,7 +16100,8 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/ui/overlays/panels/usage-dashboard.tsx",
-				"pi-coding-agent/src/ui/styles/tools/read.ts"
+				"pi-coding-agent/src/ui/styles/tools/read.ts",
+				"pi-tui/src/text/markdown/directives.ts"
 			],
 			"contexts": [
 				"fg()",
@@ -18426,16 +18457,6 @@
 			]
 		},
 		{
-			"en": "Environment assignment",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/secrets/detect.ts"
-			],
-			"contexts": [
-				"label"
-			]
-		},
-		{
 			"en": "Environment variable",
 			"kind": "exact",
 			"files": [
@@ -19269,6 +19290,16 @@
 			],
 			"contexts": [
 				"showHookConfirm()"
+			]
+		},
+		{
+			"en": "Exit precise mode first.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/interactive-mode.ts"
+			],
+			"contexts": [
+				"showWarning()"
 			]
 		},
 		{
@@ -20408,7 +20439,7 @@
 				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
 			],
 			"contexts": [
-				"notify()"
+				"Error()"
 			]
 		},
 		{
@@ -21268,36 +21299,6 @@
 			]
 		},
 		{
-			"en": "Fast mode disabled.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Fast mode enabled.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Fast mode is unavailable for the current model.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
 			"en": "Fast mode was refused for the account serving this turn; retried without it. Later turns use an account or API key that offers it, else standard speed.",
 			"kind": "exact",
 			"files": [
@@ -21330,6 +21331,16 @@
 		{
 			"en": "Fast: on",
 			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Fast: unavailable for {0}",
+			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
@@ -23707,6 +23718,26 @@
 			]
 		},
 		{
+			"en": "Goal: blocked by precise mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Goal: blocked by vibe mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Goal: disabled in settings",
 			"kind": "exact",
 			"files": [
@@ -24786,6 +24817,16 @@
 			]
 		},
 		{
+			"en": "How long this API call took",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "How long to wait for a prediction; one that has not arrived by then is no longer shown. Raise it on slow providers where predictions regularly time out",
 			"kind": "exact",
 			"files": [
@@ -25401,6 +25442,16 @@
 			]
 		},
 		{
+			"en": "Important",
+			"kind": "exact",
+			"files": [
+				"pi-tui/src/text/markdown/directives.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Imported {0} Codex Security cloud finding(s) as security scan {1}.",
 			"kind": "template",
 			"files": [
@@ -25834,6 +25885,16 @@
 			]
 		},
 		{
+			"en": "Insight",
+			"kind": "exact",
+			"files": [
+				"pi-tui/src/text/markdown/directives.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Inspect and operate memory maintenance",
 			"kind": "exact",
 			"files": [
@@ -25870,7 +25931,7 @@
 				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
 			],
 			"contexts": [
-				"showStatus()"
+				"showWarning()"
 			]
 		},
 		{
@@ -26008,7 +26069,7 @@
 			]
 		},
 		{
-			"en": "Installing {0} from {1}...",
+			"en": "Installing {0} from {1}…",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
@@ -28138,6 +28199,16 @@
 			]
 		},
 		{
+			"en": "Leave the current preset for the configured role models",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"clear"
+			]
+		},
+		{
 			"en": "Leave the field",
 			"kind": "exact",
 			"files": [
@@ -28175,6 +28246,16 @@
 			],
 			"contexts": [
 				"head"
+			]
+		},
+		{
+			"en": "Left model preset; on config roles ({0}/{1}{2})",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
 			]
 		},
 		{
@@ -28288,7 +28369,7 @@
 			]
 		},
 		{
-			"en": "Let extensions enter and exit plan, vibe, goal, and loop modes via ctx.sessionModes.set(); reading mode state stays available",
+			"en": "Let extensions enter and exit plan, vibe, precise, goal, and loop modes via ctx.sessionModes.set(); reading mode state stays available",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/extensibility/settings.ts"
@@ -28390,16 +28471,6 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/task/settings.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
-			"en": "Let the agent reply mid-task by writing to out://, shown like a response without ending its turn. Unset: on in the interactive TUI, off in print, RPC, and ACP",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -29117,6 +29188,16 @@
 			]
 		},
 		{
+			"en": "Load more…",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Load older",
 			"kind": "exact",
 			"files": [
@@ -29321,13 +29402,13 @@
 			]
 		},
 		{
-			"en": "Loading open {0}…",
-			"kind": "template",
+			"en": "Loading more…",
+			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx"
 			],
 			"contexts": [
-				"setStatus()"
+				"label"
 			]
 		},
 		{
@@ -29396,10 +29477,14 @@
 			"en": "Loading {0}…",
 			"kind": "template",
 			"files": [
-				"pi-coding-agent/src/ui/apps/git/app.tsx"
+				"pi-coding-agent/src/extensibility/extensions/search-select.ts",
+				"pi-coding-agent/src/ui/apps/git/app.tsx",
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx"
 			],
 			"contexts": [
-				"t"
+				"setStatus()",
+				"t",
+				"text"
 			]
 		},
 		{
@@ -29965,7 +30050,9 @@
 			"files": [
 				"pi-coding-agent/src/modes/interactive-mode.ts"
 			],
-			"contexts": []
+			"contexts": [
+				"showStatus()"
+			]
 		},
 		{
 			"en": "Loop mode enabled.{0} Repeating it after each turn. {1} suspends the ongoing loop; /loop again to disable.",
@@ -31312,10 +31399,14 @@
 			"en": "Matched too often: notify is off for it",
 			"kind": "exact",
 			"files": [
+				"pi-coding-agent/src/ui/styles/tools/wait.ts",
+				"pi-coding-agent/src/ui/tools/wait.tsx",
 				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
 			],
 			"contexts": [
-				"detail()"
+				"detail()",
+				"fg()",
+				"text"
 			]
 		},
 		{
@@ -31650,7 +31741,7 @@
 			]
 		},
 		{
-			"en": "Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; the default preserves the model's full range.",
+			"en": "Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; even `max` excludes persistent mode.",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/task/settings.ts"
@@ -33123,6 +33214,26 @@
 			],
 			"contexts": [
 				"Error()"
+			]
+		},
+		{
+			"en": "Model preset not cleared",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Model preset not cleared: {0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
 			]
 		},
 		{
@@ -35975,12 +36086,10 @@
 			"en": "No matching options",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/ui/overlays/pickers/hook-selector.tsx",
-				"pi-coding-agent/src/ui/styles/pickers/hook.ts"
+				"pi-coding-agent/src/ui/overlays/pickers/hook-selector.tsx"
 			],
 			"contexts": [
-				"empty",
-				"style()"
+				"empty"
 			]
 		},
 		{
@@ -36275,26 +36384,6 @@
 			],
 			"contexts": [
 				"disabled"
-			]
-		},
-		{
-			"en": "No open {0} in {1}",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
-			],
-			"contexts": [
-				"notify()"
-			]
-		},
-		{
-			"en": "No open {0} matching \"{1}\" in {2}",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
-			],
-			"contexts": [
-				"notify()"
 			]
 		},
 		{
@@ -37419,6 +37508,18 @@
 			]
 		},
 		{
+			"en": "No {0} matching \"{1}\"",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/extensibility/extensions/search-select.ts",
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx"
+			],
+			"contexts": [
+				"notify()",
+				"return"
+			]
+		},
+		{
 			"en": "No {0} sessions found",
 			"kind": "template",
 			"files": [
@@ -37765,7 +37866,8 @@
 			"files": [
 				"pi-coding-agent/src/ui/forms/html-form/html-form.tsx",
 				"pi-coding-agent/src/ui/overlays/panels/ask-dialog.tsx",
-				"pi-coding-agent/src/ui/transcript/messages/advisor-message.tsx"
+				"pi-coding-agent/src/ui/transcript/messages/advisor-message.tsx",
+				"pi-tui/src/text/markdown/directives.ts"
 			],
 			"contexts": [
 				"label"
@@ -39054,17 +39156,7 @@
 				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
 			],
 			"contexts": [
-				"var:title"
-			]
-		},
-		{
-			"en": "Open {0} in {1} matching \"{2}\"",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
-			],
-			"contexts": [
-				"var:title"
+				"searchSelect()"
 			]
 		},
 		{
@@ -39555,16 +39647,6 @@
 			]
 		},
 		{
-			"en": "Out",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/tools/settings.ts"
-			],
-			"contexts": [
-				"label"
-			]
-		},
-		{
 			"en": "Outcome",
 			"kind": "exact",
 			"files": [
@@ -39619,6 +39701,16 @@
 			],
 			"contexts": [
 				"title"
+			]
+		},
+		{
+			"en": "Output tokens per second",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -41209,6 +41301,26 @@
 			]
 		},
 		{
+			"en": "Plan: blocked by precise mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Plan: blocked by vibe mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Plan: disabled in settings",
 			"kind": "exact",
 			"files": [
@@ -41423,6 +41535,97 @@
 			]
 		},
 		{
+			"en": "Precise",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/status/segments.ts"
+			],
+			"contexts": [
+				"span()",
+				"t"
+			]
+		},
+		{
+			"en": "Precise mode ({0}/{1}): {2}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/session/turn-recovery.ts"
+			],
+			"contexts": [
+				"emitNotice()"
+			]
+		},
+		{
+			"en": "Precise mode disabled.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/interactive-mode.ts"
+			],
+			"contexts": [
+				"showStatus()"
+			]
+		},
+		{
+			"en": "Precise mode enabled. Stops with detected cut corners auto-continue (up to {0} corrections per turn).",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/interactive-mode.ts"
+			],
+			"contexts": [
+				"showStatus()"
+			]
+		},
+		{
+			"en": "Precise: blocked by goal mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Precise: blocked by plan mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Precise: blocked by vibe mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Precise: off",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Precise: on",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Prediction Alternatives",
 			"kind": "exact",
 			"files": [
@@ -41603,16 +41806,6 @@
 		},
 		{
 			"en": "Preset \"{0}\" not applied: {1}",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/config/model-presets.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Preset \"{0}\" roles saved, but the model was not switched: {1}",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-presets.ts"
@@ -42584,6 +42777,16 @@
 			]
 		},
 		{
+			"en": "Prompt and output tokens of every request",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Prompt guidance plus a first-turn delegation reminder",
 			"kind": "exact",
 			"files": [
@@ -42614,10 +42817,40 @@
 			]
 		},
 		{
+			"en": "Prompt to this request (Δ)",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Prompt to yield, tool calls included",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Prompt tokens from which a long tool call may be bridged with compaction; the lower of this and the window percent applies",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Prompt tokens, cache writes included",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
 			],
 			"contexts": [
 				"description"
@@ -43929,7 +44162,7 @@
 			]
 		},
 		{
-			"en": "Reasoning depth for thinking-capable models",
+			"en": "Reasoning depth or mode for thinking-capable models",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
@@ -45599,6 +45832,16 @@
 			]
 		},
 		{
+			"en": "Request TTFT",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Request Timeout",
 			"kind": "exact",
 			"files": [
@@ -45619,6 +45862,16 @@
 			]
 		},
 		{
+			"en": "Request cache",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Request cancelled by the client",
 			"kind": "exact",
 			"files": [
@@ -45626,6 +45879,36 @@
 			],
 			"contexts": [
 				"reason"
+			]
+		},
+		{
+			"en": "Request cost",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Request delta",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Request duration",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -45649,6 +45932,26 @@
 			]
 		},
 		{
+			"en": "Request input",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Request output",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Request rejected by the Fast tier. Retrying on the Standard tier.",
 			"kind": "exact",
 			"files": [
@@ -45656,6 +45959,26 @@
 			],
 			"contexts": [
 				"reason"
+			]
+		},
+		{
+			"en": "Request speed",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Request time",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -46852,6 +47175,7 @@
 				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
 			],
 			"contexts": [
+				"description",
 				"label"
 			]
 		},
@@ -48359,7 +48683,7 @@
 				"pi-coding-agent/src/config/model-presets.ts"
 			],
 			"contexts": [
-				"return"
+				"message"
 			]
 		},
 		{
@@ -48369,7 +48693,7 @@
 				"pi-coding-agent/src/config/model-presets.ts"
 			],
 			"contexts": [
-				"return"
+				"message"
 			]
 		},
 		{
@@ -49038,23 +49362,13 @@
 			]
 		},
 		{
-			"en": "Search open pull requests — title, author, or #123",
+			"en": "Search open pull requests — title, author:login, or #123",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
 			],
 			"contexts": [
 				"searchPrompt"
-			]
-		},
-		{
-			"en": "Search open {0}…",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
-			],
-			"contexts": [
-				"var:searchEntry"
 			]
 		},
 		{
@@ -49197,6 +49511,16 @@
 				"spans",
 				"statusRow()",
 				"t"
+			]
+		},
+		{
+			"en": "Searching {0}…",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx"
+			],
+			"contexts": [
+				"text"
 			]
 		},
 		{
@@ -49457,6 +49781,7 @@
 				"pi-coding-agent/src/ui/forms/field.tsx",
 				"pi-coding-agent/src/ui/overlays/advisor-config/advisor-config.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/hook-selector.tsx",
+				"pi-coding-agent/src/ui/overlays/pickers/search-selector.tsx",
 				"pi-coding-agent/src/ui/overlays/pickers/select-sheet.tsx"
 			],
 			"contexts": [
@@ -50742,6 +51067,36 @@
 			]
 		},
 		{
+			"en": "Session is on preset \"{0}\", but the model was not switched: {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Session is on unsaved edits to model preset \"{0}\": /modelpreset save {1} keeps them, /modelpreset switch {2} drops them",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Session left its model preset, but the model was not switched: {0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/config/model-presets.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Session management commands",
 			"kind": "exact",
 			"files": [
@@ -51355,6 +51710,17 @@
 			]
 		},
 		{
+			"en": "Share of monthly usage by model",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/panels/usage-dashboard.tsx"
+			],
+			"contexts": [
+				"aria",
+				"dim()"
+			]
+		},
+		{
 			"en": "Share of the context window a prompt must reach before a long tool call may be bridged with compaction; the lower of this and the token limit applies",
 			"kind": "exact",
 			"files": [
@@ -51685,26 +52051,6 @@
 		},
 		{
 			"en": "Show Startup Splash",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/settings.ts"
-			],
-			"contexts": [
-				"label"
-			]
-		},
-		{
-			"en": "Show Token Usage",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/settings.ts"
-			],
-			"contexts": [
-				"label"
-			]
-		},
-		{
-			"en": "Show Turn Time",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/modes/settings.ts"
@@ -52145,16 +52491,6 @@
 			]
 		},
 		{
-			"en": "Show per-turn token usage on assistant messages",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/settings.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
 			"en": "Show predicted word completions as inline hints: {0} accepts with a space, {1} without",
 			"kind": "template",
 			"files": [
@@ -52336,16 +52672,6 @@
 			]
 		},
 		{
-			"en": "Show the total prompt-to-yield time (including tool calls) on assistant message usage rows",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/settings.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
 			"en": "Show this side answer",
 			"kind": "exact",
 			"files": [
@@ -52396,6 +52722,16 @@
 			]
 		},
 		{
+			"en": "Show usage under assistant replies; Usage Items picks what they hold",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Show what the command writes now",
 			"kind": "exact",
 			"files": [
@@ -52443,16 +52779,6 @@
 			],
 			"contexts": [
 				"description"
-			]
-		},
-		{
-			"en": "Shown to the user.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/internal-urls/out-protocol.ts"
-			],
-			"contexts": [
-				"text"
 			]
 		},
 		{
@@ -54498,10 +54824,12 @@
 			"en": "Starting…",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/modes/interactive/frame.tsx"
+				"pi-coding-agent/src/modes/interactive/frame.tsx",
+				"pi-coding-agent/src/modes/tangents.ts"
 			],
 			"contexts": [
-				"label"
+				"label",
+				"text"
 			]
 		},
 		{
@@ -55734,10 +56062,10 @@
 			"en": "Supervised process output",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
+				"pi-coding-agent/src/ui/tools/wait.tsx"
 			],
 			"contexts": [
-				"var:label"
+				"return"
 			]
 		},
 		{
@@ -55798,6 +56126,16 @@
 			],
 			"contexts": [
 				"action"
+			]
+		},
+		{
+			"en": "Sustained reasoning for long-running tasks",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/thinking/levels.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -55945,17 +56283,7 @@
 			]
 		},
 		{
-			"en": "Switched to preset \"{0}\" ({1})",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/config/model-presets.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Switched to preset \"{0}\" ({1}); still set elsewhere: {2}",
+			"en": "Switched to preset \"{0}\" ({1}/{2}{3})",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/config/model-presets.ts"
@@ -56894,36 +57222,6 @@
 			]
 		},
 		{
-			"en": "The current model does not offer the Ultrafast service tier.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/session/model-controls.ts"
-			],
-			"contexts": [
-				"emitNotice()"
-			]
-		},
-		{
-			"en": "The current model does not offer the priority (Fast) service tier.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/session/model-controls.ts"
-			],
-			"contexts": [
-				"emitNotice()"
-			]
-		},
-		{
-			"en": "The current model has no service-tier control for /fast to toggle.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/session/model-controls.ts"
-			],
-			"contexts": [
-				"emitNotice()"
-			]
-		},
-		{
 			"en": "The current model has no slow mode: /slow uses the flex tier on OpenAI/Google models and low priority on Anthropic subscriptions.",
 			"kind": "exact",
 			"files": [
@@ -57614,16 +57912,6 @@
 			]
 		},
 		{
-			"en": "Thinking effort",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/interactive/frame.tsx"
-			],
-			"contexts": [
-				"keyedTitle()"
-			]
-		},
-		{
 			"en": "Thinking effort for {0} · {1} / click pick · {2} back",
 			"kind": "template",
 			"files": [
@@ -58130,6 +58418,16 @@
 			]
 		},
 		{
+			"en": "Time to first token",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Timed out",
 			"kind": "exact",
 			"files": [
@@ -58216,6 +58514,16 @@
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Tip",
+			"kind": "exact",
+			"files": [
+				"pi-tui/src/text/markdown/directives.ts"
 			],
 			"contexts": [
 				"label"
@@ -58701,6 +59009,16 @@
 		},
 		{
 			"en": "Toggle plan mode (agent plans before executing)",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Toggle precise mode (auto-continues when Jev detects cut corners)",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
@@ -59606,6 +59924,26 @@
 			]
 		},
 		{
+			"en": "Turn cost",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Turn items draw one line under the answer that ends a turn; request items draw a row under each request",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Turn on `/advisor` to attach a second model that reviews every turn and quietly injects advice",
 			"kind": "exact",
 			"files": [
@@ -59633,6 +59971,26 @@
 			],
 			"contexts": [
 				"lead"
+			]
+		},
+		{
+			"en": "Turn time",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Turn tokens",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -59703,6 +60061,16 @@
 			],
 			"contexts": [
 				"style()"
+			]
+		},
+		{
+			"en": "Type at least {0} characters to search {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/extensibility/extensions/search-select.ts"
+			],
+			"contexts": [
+				"notify()"
 			]
 		},
 		{
@@ -59900,33 +60268,13 @@
 			]
 		},
 		{
-			"en": "Ultrafast mode disabled.",
-			"kind": "exact",
+			"en": "Ultrafast is unavailable on {0}; fell back to Fast.",
+			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
 			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Ultrafast mode enabled.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
-			"en": "Ultrafast mode is unavailable for the current model.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
-			],
-			"contexts": [
-				"return"
+				"result"
 			]
 		},
 		{
@@ -59952,6 +60300,16 @@
 		{
 			"en": "Ultrafast: on",
 			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "Ultrafast: unavailable for {0}",
+			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
@@ -60101,7 +60459,7 @@
 				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
 			],
 			"contexts": [
-				"showStatus()"
+				"showWarning()"
 			]
 		},
 		{
@@ -60115,7 +60473,7 @@
 			]
 		},
 		{
-			"en": "Uninstalling {0}...",
+			"en": "Uninstalling {0}…",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
@@ -61227,6 +61585,26 @@
 			]
 		},
 		{
+			"en": "Usage Items",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "Usage Lines",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Usage Refresh",
 			"kind": "exact",
 			"files": [
@@ -61500,6 +61878,26 @@
 			],
 			"contexts": [
 				"showError()"
+			]
+		},
+		{
+			"en": "Usage: /modelpreset [list | save <name> | switch <name> | clear | delete <name>]",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"message"
+			]
+		},
+		{
+			"en": "Usage: /modelpreset clear",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"message"
 			]
 		},
 		{
@@ -62651,6 +63049,16 @@
 			]
 		},
 		{
+			"en": "Vibe: blocked by precise mode",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "Vibe: off",
 			"kind": "exact",
 			"files": [
@@ -63272,9 +63680,11 @@
 			"en": "Warning",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/ui/transcript/messages/notices.tsx"
+				"pi-coding-agent/src/ui/transcript/messages/notices.tsx",
+				"pi-tui/src/text/markdown/directives.ts"
 			],
 			"contexts": [
+				"label",
 				"warning"
 			]
 		},
@@ -63575,6 +63985,16 @@
 			]
 		},
 		{
+			"en": "What this API call cost",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "What to do on exit with worktrees created since omp started (on start or with `/wt`)",
 			"kind": "exact",
 			"files": [
@@ -63776,6 +64196,16 @@
 		},
 		{
 			"en": "When steering messages interrupt tool execution",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "When the request finished",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/modes/settings.ts"
@@ -64411,16 +64841,6 @@
 			]
 		},
 		{
-			"en": "Write failed",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/interactive/transcript.tsx"
-			],
-			"contexts": [
-				"var:nextError"
-			]
-		},
-		{
 			"en": "Write files",
 			"kind": "exact",
 			"files": [
@@ -64833,6 +65253,46 @@
 			],
 			"contexts": [
 				"text"
+			]
+		},
+		{
+			"en": "[model preset: none]",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
+			],
+			"contexts": [
+				"t"
+			]
+		},
+		{
+			"en": "[model preset: {0} (modified)]",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
+			],
+			"contexts": [
+				"t"
+			]
+		},
+		{
+			"en": "[model preset: {0}]",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
+			],
+			"contexts": [
+				"t"
+			]
+		},
+		{
+			"en": "[model preset: {0}{1}]",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/overlays/pickers/tree-selector.tsx"
+			],
+			"contexts": [
+				"t"
 			]
 		},
 		{
@@ -66436,6 +66896,16 @@
 			]
 		},
 		{
+			"en": "controls belong to another session",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/session/persistent-thinking.ts"
+			],
+			"contexts": [
+				"reason"
+			]
+		},
+		{
 			"en": "conversation context changed",
 			"kind": "exact",
 			"files": [
@@ -66752,16 +67222,6 @@
 			],
 			"contexts": [
 				"return"
-			]
-		},
-		{
-			"en": "defaultThinkingLevel: {0} from {1} (preset: {2})",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/config/model-presets.ts"
-			],
-			"contexts": [
-				"push()"
 			]
 		},
 		{
@@ -68693,6 +69153,16 @@
 			]
 		},
 		{
+			"en": "model preset",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/tree-entry-labels.ts"
+			],
+			"contexts": [
+				"push()"
+			]
+		},
+		{
 			"en": "model registry mirror: discovery delta before snapshot",
 			"kind": "exact",
 			"files": [
@@ -68740,6 +69210,16 @@
 			],
 			"contexts": [
 				"countText()"
+			]
+		},
+		{
+			"en": "more line",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/styles/tools/wait.ts"
+			],
+			"contexts": [
+				"formatCount()"
 			]
 		},
 		{
@@ -69213,6 +69693,16 @@
 			],
 			"contexts": [
 				"var:gist"
+			]
+		},
+		{
+			"en": "no side-request boundary in context",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/session/persistent-thinking.ts"
+			],
+			"contexts": [
+				"reason"
 			]
 		},
 		{
@@ -70119,6 +70609,17 @@
 			]
 		},
 		{
+			"en": "preset edit",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/tools/write.tsx"
+			],
+			"contexts": [
+				"label",
+				"t"
+			]
+		},
+		{
 			"en": "press {0} to skip",
 			"kind": "template",
 			"files": [
@@ -70329,6 +70830,16 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "q=repo:{0} is:pr is:open {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/extensibility/custom-commands/bundled/review/index.ts"
+			],
+			"contexts": [
+				"push()"
 			]
 		},
 		{
@@ -72986,6 +73497,26 @@
 			]
 		},
 		{
+			"en": "usage item",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "usage unavailable",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/styles/panels/usage-dashboard.ts"
+			],
+			"contexts": [
+				"var:message"
+			]
+		},
+		{
 			"en": "usage —",
 			"kind": "exact",
 			"files": [
@@ -73805,16 +74336,6 @@
 			]
 		},
 		{
-			"en": "{0} (default set by {1})",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/config/model-presets.ts"
-			],
-			"contexts": [
-				"var:reason"
-			]
-		},
-		{
 			"en": "{0} (no budget)",
 			"kind": "template",
 			"files": [
@@ -73972,16 +74493,6 @@
 			],
 			"contexts": [
 				"var:text"
-			]
-		},
-		{
-			"en": "{0} Background job output",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
-			],
-			"contexts": [
-				"text"
 			]
 		},
 		{
@@ -74354,16 +74865,6 @@
 		},
 		{
 			"en": "{0} Supervised process failed",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
-			],
-			"contexts": [
-				"text"
-			]
-		},
-		{
-			"en": "{0} Supervised process output",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/ui/transcript/messages/async-cards.tsx"
@@ -74955,11 +75456,20 @@
 			]
 		},
 		{
+			"en": "{0} context {1} exceeds {2} limit · compacts before the next turn",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/styles/pickers/model-browser.ts"
+			],
+			"contexts": [
+				"var:warning"
+			]
+		},
+		{
 			"en": "{0} context {1} exceeds {2} limit · compacts with current model, then switches",
 			"kind": "template",
 			"files": [
-				"pi-coding-agent/src/ui/overlays/pickers/model-browser.tsx",
-				"pi-coding-agent/src/ui/styles/pickers/model-browser.ts"
+				"pi-coding-agent/src/ui/overlays/pickers/model-browser.tsx"
 			],
 			"contexts": [
 				"var:warning"
@@ -75573,6 +76083,16 @@
 			]
 		},
 		{
+			"en": "{0} is unavailable for {1}.",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"var:error"
+			]
+		},
+		{
 			"en": "{0} is unavailable in this session.",
 			"kind": "template",
 			"files": [
@@ -75813,7 +76333,17 @@
 			]
 		},
 		{
-			"en": "{0} mode is unavailable for the current model.",
+			"en": "{0} mode disabled.",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "{0} mode enabled.",
 			"kind": "template",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
@@ -75830,6 +76360,16 @@
 			],
 			"contexts": [
 				"return"
+			]
+		},
+		{
+			"en": "{0} model: {1} (this session)",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
+			],
+			"contexts": [
+				"showStatus()"
 			]
 		},
 		{
@@ -76545,6 +77085,16 @@
 			],
 			"contexts": [
 				"subtitle"
+			]
+		},
+		{
+			"en": "{0} role cleared (this session)",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/selector-controller.ts"
+			],
+			"contexts": [
+				"showStatus()"
 			]
 		},
 		{
@@ -78381,18 +78931,6 @@
 			]
 		},
 		{
-			"en": "{0} — usage unavailable",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/modes/controllers/command-controller.ts",
-				"pi-coding-agent/src/ui/styles/panels/usage-dashboard.ts"
-			],
-			"contexts": [
-				"sanitizeDisplayLine()",
-				"truncateToWidth()"
-			]
-		},
-		{
 			"en": "{0} — {1} assigns, {2} cancels",
 			"kind": "template",
 			"files": [
@@ -78460,6 +78998,16 @@
 			],
 			"contexts": [
 				"var:reserve"
+			]
+		},
+		{
+			"en": "{0}% used",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/ui/status/segments.ts"
+			],
+			"contexts": [
+				"span()"
 			]
 		},
 		{
@@ -78805,17 +79353,6 @@
 			]
 		},
 		{
-			"en": "{0}: no usage data",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/ui/overlays/panels/usage-dashboard.tsx"
-			],
-			"contexts": [
-				"t",
-				"var:line"
-			]
-		},
-		{
 			"en": "{0}: not assigned",
 			"kind": "template",
 			"files": [
@@ -78868,6 +79405,16 @@
 			"contexts": []
 		},
 		{
+			"en": "{0}: unavailable for {1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "{0}: {1}  ← in use by this session",
 			"kind": "template",
 			"files": [
@@ -78915,16 +79462,6 @@
 			],
 			"contexts": [
 				"Error()"
-			]
-		},
-		{
-			"en": "{0}: {1} from {2} (preset: {3})",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/config/model-presets.ts"
-			],
-			"contexts": [
-				"return"
 			]
 		},
 		{
@@ -80136,16 +80673,6 @@
 			],
 			"contexts": [
 				"span()"
-			]
-		},
-		{
-			"en": "— usage unavailable",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/modes/controllers/command-controller.ts"
-			],
-			"contexts": [
-				"var:status"
 			]
 		},
 		{
