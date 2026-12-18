@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"omp": "19.8.0",
+	"omp": "19.8.1",
 	"strings": [
 		{
 			"en": "!op read op://dev/github/token",
@@ -76864,16 +76864,6 @@
 			]
 		},
 		{
-			"en": "{0} ({1}) per M",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
-			],
-			"contexts": [
-				"return"
-			]
-		},
-		{
 			"en": "{0} / click choose catch-up policy · {1} back",
 			"kind": "template",
 			"files": [
@@ -79476,6 +79466,26 @@
 			"contexts": [
 				"return",
 				"v"
+			]
+		},
+		{
+			"en": "{0} per M (included)",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "{0} per M{1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
+			],
+			"contexts": [
+				"return"
 			]
 		},
 		{
@@ -82405,6 +82415,16 @@
 			],
 			"contexts": [
 				"title"
+			]
+		},
+		{
+			"en": "{0}{1} per M{2}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
+			],
+			"contexts": [
+				"return"
 			]
 		},
 		{
