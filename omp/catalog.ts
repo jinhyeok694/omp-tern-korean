@@ -34,6 +34,8 @@ interface Template {
 	korean: string;
 	/** Length of the English without placeholders: more literal text, more specific. */
 	literal: number;
+	/** With equal literals, prefer the unambiguous form over splitting adjacent values. */
+	adjacent: boolean;
 	/** Written in the catalog, not derived from another entry. */
 	explicit: boolean;
 	/** English words of the template's own text. */
@@ -58,22 +60,33 @@ const SEPARATORS = [" · ", " — ", " – "] as const;
 
 const MONTHS: Record<string, number> = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 const WEEKDAYS: Record<string, string> = { Mon: "월", Tue: "화", Wed: "수", Thu: "목", Fri: "금", Sat: "토", Sun: "일" };
-const WEEKDAY = "(?:(?<weekday>Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?";
-const MONTH = "(?<month>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const DAY_NAME = "(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)";
+const MONTH_NAME = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+const ENGLISH_MONTH = new RegExp(`^${MONTH_NAME}$`);
+const WEEKDAY = `(?:(?<weekday>${DAY_NAME}),? )?`;
+const MONTH = `(?<month>${MONTH_NAME})`;
 const YEAR_TIME = "(?:,? (?<year>\\d{4}))?(?:,? (?<time>\\d{1,2}:\\d{2}))?";
 const DATES = [
 	new RegExp(`^${WEEKDAY}(?<day>\\d{1,2}) ${MONTH}${YEAR_TIME}$`),
 	new RegExp(`^${WEEKDAY}${MONTH} (?<day>\\d{1,2})${YEAR_TIME}$`),
 ];
 
+const CLOCK = /(1[0-2]|[1-9])(:[0-5]\d)? (AM|PM)/;
+const CLOCK_ONLY = new RegExp(`^${CLOCK.source}$`);
+const EMBEDDED_CLOCK = new RegExp(`\\b${CLOCK.source}\\b`, "g");
+
+function koreanClock(_match: string, hour: string, minutes: string | undefined, half: string): string {
+	return (half === "AM" ? "오전 " : "오후 ") + hour + (minutes ?? "시");
+}
+
 const EMBEDDED_DATE = new RegExp(
-	"\\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),? )?(?:\\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{1,2})\\b(?:,? \\d{4})?(?:,? \\d{1,2}:\\d{2})?",
+	`\\b(?:${DAY_NAME},? )?(?:\\d{1,2} ${MONTH_NAME}|${MONTH_NAME} \\d{1,2})\\b${YEAR_TIME}`,
 	"g",
 );
 
 /** Every English date inside `text` in Korean order (a date a template's placeholders carried into the Korean). */
 export function localizeDates(text: string): string {
-	return text.replace(EMBEDDED_DATE, date => koreanDate(date) ?? date);
+	return text.replace(EMBEDDED_DATE, date => koreanDate(date) ?? date).replace(EMBEDDED_CLOCK, koreanClock);
 }
 
 /** omp's English dates (`Wed 7 Oct`, `Sat 7 Nov 2026, 09:32`, `Nov 7`) in Korean order. */
@@ -82,13 +95,24 @@ export function koreanDate(text: string): string | undefined {
 		const date = pattern.exec(text)?.groups;
 		if (!date) continue;
 		const { weekday, day, month, year, time } = date;
-		return [year ? `${year}년` : "", `${MONTHS[month!]}월 ${Number(day)}일`, weekday ? `(${WEEKDAYS[weekday]})` : "", time ?? ""]
+		return [year ? `${year}년` : "", `${MONTHS[month!.slice(0, 3)]}월 ${Number(day)}일`, weekday ? `(${WEEKDAYS[weekday.slice(0, 3)]})` : "", time ?? ""]
 			.filter(Boolean)
 			.join(" ");
 	}
 	return undefined;
 }
 
+// Wrapped uses full month names and numeric shares both alone and inside longer copy.
+function formattedValue(text: string): string | undefined {
+	if (text.length <= 8 && CLOCK_ONLY.test(text)) return text.replace(CLOCK_ONLY, koreanClock);
+	if (text.length > 3 && ENGLISH_MONTH.test(text)) return `${MONTHS[text.slice(0, 3)]}월`;
+	const share = /^(\d[\d,]*) (in|of) (\d[\d,]*)$/.exec(text);
+	if (share && (share[2] === "of" || share[1] === "1")) return `${share[3]}개 중 ${share[1]}개`;
+	return undefined;
+}
+
+// A count is not a generic verb phrase: "Assigned models" must not match "{0} models".
+const QUANTITY = /^\{0\} (?:hours|years|(?:full |different )?days|prompts|words|novels|pages|tweets|copies|times|interruptions|eras|models|tool calls|agents|titles|million|billion|cards|providers|chars)$/;
 const CACHE_LIMIT = 20_000;
 /** Longer text is content, never a UI string worth a template scan. */
 const TEMPLATE_MAX_LENGTH = 600;
@@ -188,13 +212,14 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 	for (const [english, korean] of templateSources) {
 		const parts = english.split(/(\{\d+\})/);
 		const last = parts.at(-1) === "" ? parts.length - 2 : -1;
+		const quantity = QUANTITY.test(english);
 		const source = parts
 			// A value never spans a part separator: "{0} requests" must not swallow "Wed 7 Oct · $0.02 · 2".
 			// Nor a sentence end: "{0} suspends the loop." must not swallow "Loop mode enabled. ⇧". A value
 			// that ends the template may hold sentences: "Retry failed after {0} attempts: {1}" with an error.
 			.map((part, index) =>
 				/^\{\d+\}$/.test(part)
-					? index === last
+					? quantity ? "(\\d[\\d,]*(?:\\.\\d+)?)" : index === last
 						? "((?:(?! · | — | – ).)+?)"
 						: "((?:(?! · | — | – |[.!?] ).)+?)"
 					: part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
@@ -210,6 +235,7 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 			anchor,
 			korean,
 			literal: english.replace(/\{\d+\}/g, "").length,
+			adjacent: /\}\{/.test(english),
 			explicit: explicitTemplates.has(english),
 			words: proseWords(english.replace(/\{\d+\}/g, " ")),
 			detail,
@@ -217,7 +243,7 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 	}
 	// The most specific template wins: explicit before derived, then the one with the most literal text
 	// ("{0} entries hidden by the current filter {1}. Press {2} to show all, …" before "… filter {1}").
-	templates.sort((a, b) => Number(b.explicit) - Number(a.explicit) || b.literal - a.literal);
+	templates.sort((a, b) => Number(b.explicit) - Number(a.explicit) || b.literal - a.literal || Number(a.adjacent) - Number(b.adjacent));
 	const values = new Map(Object.entries(file.values ?? {}));
 	const cache = new Map<string, string | null>();
 	const misses = new Set<string>();
@@ -237,7 +263,7 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 				// A placeholder that is itself UI copy translates too: "Updated {0}" with "51s ago",
 				// "{0} ago" with "2 minutes". Dates are not converted here: a template may split one
 				// date over several values (`Resets {0} {1}, {2}`); `localizeDates` converts the result.
-				const own = exact.get(value) ?? values.get(value);
+				const own = exact.get(value) ?? values.get(value) ?? formattedValue(value);
 				if (own !== undefined || nested || !LETTERS.test(value) || HANGUL.test(value)) return own ?? value;
 				const translated = fromTemplates(value, true);
 				if (translated !== undefined) return translated;
@@ -253,7 +279,7 @@ export function createCatalog(file: CatalogFile, capture: boolean): Catalog {
 	};
 
 	const lookup = (core: string): string | undefined => {
-		const hit = exact.get(core) ?? koreanDate(core);
+		const hit = exact.get(core) ?? formattedValue(core) ?? koreanDate(core);
 		if (hit !== undefined) return hit;
 		// A tooltip or notice of several lines: translate line by line.
 		if (core.includes("\n")) {

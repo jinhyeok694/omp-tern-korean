@@ -8,6 +8,7 @@ import {
 	type JsonObject,
 	maskRow,
 	maskSpans,
+	placeholder,
 	rebuildSpans,
 	showPlaceholders,
 	splitRowKorean,
@@ -33,7 +34,7 @@ const RECORDS = new Set([
 const HISTORY_NOUNS = new Set(["prompts", "sessions", "turns", "blocks", "entries"]);
 const DATA_ROLES = new Set([
 	"user", "assistant", "omp.user", "omp.user.synthetic", "omp.user.collab", "omp.assistant", "omp.assistant.rewound",
-	"omp.recap", "omp.queue.item", "omp.composer.chip", "omp.advisor.note", "omp.login.answer", "omp.login.code",
+	"omp.recap", "omp.btw.note.topic", "omp.btw.inject", "omp.composer.chip", "omp.advisor.note", "omp.login.answer", "omp.login.code",
 	"omp.ask.fold.answer", "omp.ask.fold.note", "omp.ask.pill", "omp.ask.table", "omp.tool.answer", "omp.tool.answer.note",
 	"omp.tool.eval.table", "omp.tool.eval.status.verb", "omp.tool.eval.status.target", "omp.tool.eval.status.items", "omp.tool.eval.status.error",
 	"omp.tool.eval.status.preview", "omp.run.caption", "omp.tray.peek.task", "omp.reads.image", "omp.app.git.path",
@@ -47,7 +48,7 @@ class NodeState {
 	chat?: boolean;
 	secret?: boolean;
 	history?: boolean;
-	graphData?: boolean;
+	elementClass?: string;
 	answer?: boolean;
 	translated?: boolean;
 	hidden?: boolean;
@@ -69,15 +70,25 @@ class NodeState {
 				(this.role === "omp.ask.note" && first.s === "em"));
 		}
 		if (this.k === "picker" && "noun" in props) this.history = HISTORY_NOUNS.has(props.noun as string);
-		if (this.k === "el" && "class" in props) this.graphData = typeof props.class === "string" && /\bsg-(?:row|name|last)\b/.test(props.class);
+		if (this.k === "el" && "class" in props) this.elementClass = typeof props.class === "string" ? props.class : undefined;
 	}
 
 	/** A text child can carry a reply, code or a typed answer without having a special node kind. */
 	get data(): boolean {
-		if (this.graphData || this.answer) return true;
+		if (this.answer) return true;
+		if (this.elementClass) {
+			if (/\bsg-(?:row|name|last)\b/.test(this.elementClass)) return true;
+			// Wrapped list rows contain quoted prompts or session titles, not labels.
+			if (this.parent?.elementClass === "wr-li" && /^tx(?: |$)/.test(this.elementClass)) return true;
+			if (this.parent?.elementClass === "wr-m" && this.elementClass === "lab" &&
+				this.parent.parent?.parent?.elementClass?.startsWith("wr-card projects")) return true;
+		}
+		
 		for (let node: NodeState | undefined = this; node; node = node.parent) {
 			if (node.secret && node.k !== "input" && node.k !== "editor") return true;
 			const role = node.role;
+			if (role === "omp.queue.edit") break;
+			if (role === "omp.queue.item" && (node !== this || node.k !== "row")) return true;
 			if (role && (DATA_ROLES.has(role) || /\.(?:command|input|output|result|secret)$/.test(role))) {
 				// Error cards and inline actions inside a turn are omp's own UI.
 				if (node !== this && (role.startsWith("omp.assistant") || role.startsWith("omp.user")) && this.role) continue;
@@ -182,6 +193,26 @@ export class FrameTranslator {
 		return shown;
 	}
 
+	#nodeText(node: NodeState, text: string): string {
+		// Wrapped interpolates the original prompt in one string. Mask it before any
+		// catalog lookup, diagnostic capture or word joining, then restore it verbatim.
+		if (node.elementClass === "wr-copy" && text.includes("“")) {
+			const start = text.indexOf("“") + 1;
+			const end = text.lastIndexOf("”");
+			if (end < start) return text;
+			const slot = placeholder(0);
+			const masked = text.slice(0, start) + slot + text.slice(end);
+			const shown = this.#text(masked);
+			return shown.indexOf(slot) >= 0 && shown.indexOf(slot) === shown.lastIndexOf(slot)
+				? shown.replace(slot, () => text.slice(start, end)) : text;
+		}
+		if (node.elementClass === "wr-unit" && text.startsWith("in ")) {
+			const label = this.#text("Project");
+			return label === "Project" ? text : label + ": " + text.slice(3);
+		}
+		return this.#text(text);
+	}
+
 	#span(span: JsonObject, report: boolean, error = false): JsonObject {
 		if (isVerbatimSpan(span) && !(error && span.s === "mono" && span.href === undefined)) return span;
 		const t = this.#text(span.t as string, report);
@@ -233,7 +264,7 @@ export class FrameTranslator {
 		const root = container === "";
 		if (name === "text") {
 			if (root ? !TEXT_KINDS.has(node.k) : !["badges", "chips", "confirm"].includes(container)) return raw;
-			const shown = this.#copy(raw);
+			const shown = root && typeof raw === "string" ? this.#nodeText(node, raw) : this.#copy(raw);
 			if (root) node.translated = shown !== raw;
 			return shown;
 		}
@@ -245,6 +276,7 @@ export class FrameTranslator {
 		}
 		if (name === "hovercard" && isObject(raw)) return this.#node(undefined, raw, node);
 		if (name === "head") {
+			if (root && node.role === "omp.composer.chipPreview") return raw;
 			// A fold may point to a child by wire id, not by display text.
 			if (root && typeof raw === "string" && (node.k === "card" || node.k === "section") &&
 				(raw.startsWith(`${node.id}/`) || node.kids && [...node.kids].some(kid => kid.id === raw))) return raw;
@@ -262,6 +294,7 @@ export class FrameTranslator {
 			}
 			return out ?? raw;
 		}
+		if (name === "meta" && root && node.k === "overlay") return this.#copy(raw);
 		if (name === "meta" || name === "note") {
 			if (node.k !== "card" && node.k !== "tool") return raw;
 			if (Array.isArray(raw) && node.k === "tool") return rewrite(raw, part => this.#copy(part));
@@ -504,7 +537,7 @@ export class FrameTranslator {
 					return undefined;
 				}
 				if (row) this.#dirty.add(row);
-				const shown = this.#text(text);
+				const shown = this.#nodeText(node, text);
 				const rebuild = shown !== text || (node.translated && arg !== "replace");
 				node.translated = shown !== text;
 				return rebuild ? ["text", id, "replace", shown] : op;

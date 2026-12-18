@@ -62,6 +62,24 @@ describe("catalog", () => {
 		expect(dates.translate("Wed 7 Oct")).toBe("10월 7일 (수)");
 		expect(dates.translate("Resets Sat 7 Nov 2026, 09:32")).toBe("2026년 11월 7일 (토) 09:32에 초기화");
 		expect(dates.translate("Updated Nov 7")).toBe("11월 7일 업데이트");
+		expect(dates.translate("Monday, January 5")).toBe("1월 5일 (월)");
+		expect(dates.translate("Updated December 18")).toBe("12월 18일 업데이트");
+		expect(dates.translate("Updated 5:30 PM")).toBe("오후 5:30 업데이트");
+		expect(dates.translate("12 AM")).toBe("오전 12시");
+		expect(dates.translate("Updated February")).toBe("2월 업데이트");
+		expect(dates.translate("2 of 5")).toBe("5개 중 2개");
+		expect(dates.translate("1 in 1,234")).toBe("1,234개 중 1개");
+		expect(dates.translate("model of 5")).toBeUndefined();
+	});
+
+	test("quantity templates reject prose and prefer an unsplit year over an optional adjacent value", () => {
+		const counts = createCatalog({ version: 1, revision: 1, strings: {}, templates: {
+			"{0} models": "모델 {0}개", "{0} hours": "{0}시간", "Year {0}{1}": "{0}년{1}", "Year {0}": "{0}년",
+		} }, false);
+		expect(counts.translate("1,256 models")).toBe("모델 1,256개");
+		expect(counts.translate("12.5 hours")).toBe("12.5시간");
+		expect(counts.translate("Assigned models")).toBeUndefined();
+		expect(counts.translate("Year 2026")).toBe("2026년");
 	});
 
 	test("a status line joined with ` · ` is translated part by part, and no value swallows a separator", () => {

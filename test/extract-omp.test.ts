@@ -38,6 +38,15 @@ describe("omp UI extraction", () => {
 		expect([...found.keys()]).toEqual(["Browser CDP URL", "Jobs return IDs.", "No CPU samples recorded.", "No scheduled prompts."]);
 	});
 
+	test("extracts the extension provider label without treating its module as UI", () => {
+		const found = new Map<string, SourceString>();
+		collectSource(found, "pi-coding-agent/src/discovery/agents.ts", `
+			const DISPLAY_NAME = "Agent Dirs (.agent/.agents)";
+			const INTERNAL = "Not a provider label";
+		`);
+		expect([...found.keys()]).toEqual(["Agent Dirs (.agent/.agents)"]);
+	});
+
 	test("filters internal keys and cache versions without removing messages containing identifiers", () => {
 		expect(copy(`
 			function key() { return \`assistant:\${time}:\${index}\`; }

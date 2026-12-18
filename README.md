@@ -26,7 +26,7 @@ omp plugin install omp-tern-korean@omp-tern-korean --force
 
 | 환경 | 권장 버전 |
 |---|---|
-| omp 19.2 이상 | 플러그인 0.4.0 (Windows에서 omp 19.5.1, Tern 0.9.53 기준) |
+| omp 19.2 이상 | 플러그인 0.5.0 (Windows에서 omp 19.8.0, Tern 0.9.60 기준) |
 | omp 19.0~19.1 | omp를 19.2 이상으로 올린 뒤 설치 |
 | omp 18.x | [이전 릴리스 0.2.1](https://github.com/jinhyeok694/omp-tern-korean/releases/tag/v0.2.1) |
 | Tern 자체 한국어 UI와 글꼴 전환 | Tern 0.9.43 이상 권장 |

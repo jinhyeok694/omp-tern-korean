@@ -100,6 +100,32 @@ describe("FrameTranslator", () => {
 		expect(new Set(seen)).toEqual(new Set(["Thinking", "Cancel"]));
 	});
 
+	test("separates queue actions, preview captions and Wrapped copy from user text", () => {
+		const seen: string[] = [];
+		const t = new FrameTranslator(text => {
+			seen.push(text);
+			if (text.startsWith("It started with")) return text.replace("It started with", "시작:");
+			return KO[text];
+		});
+		const quote = "It started with “Settings $& ” on 오늘” on Jan 1 at 9 PM.";
+		const nodes = [
+			{ id: "queue", k: "row", p: { role: "omp.queue.item", title: "Thinking" }, c: [
+				{ id: "draft", k: "text", p: { text: "Settings" } },
+				{ id: "edit", k: "row", p: { role: "omp.queue.edit", title: "Close" } },
+			] },
+			{ id: "preview", k: "overlay", p: { role: "omp.composer.chipPreview", head: "Settings", meta: "Thinking" } },
+			{ id: "topic", k: "text", p: { role: "omp.btw.note.topic", spans: [{ t: "Settings" }] } },
+			{ id: "inject", k: "card", p: { role: "omp.btw.inject" }, c: [{ id: "body", k: "text", p: { text: "Settings" } }] },
+			{ id: "item", k: "el", p: { class: "wr-li" }, c: [{ id: "title", k: "el", p: { class: "tx", text: "Settings" } }] },
+			{ id: "copy", k: "el", p: { class: "wr-copy", text: quote } },
+		];
+		const out = send(t, [["add", "root", "main", null, { id: "root", k: "col", c: nodes }]]);
+		const expected = JSON.stringify(nodes).replaceAll('"Thinking"', '"생각하는 중"').replace('"Close"', '"닫기"').replace("It started with", "시작:");
+		expect(out).toContain(expected);
+		expect(send(t, [["set", "preview", { head: "Settings" }], ["text", "title", "replace", "Settings"], ["set", "draft", { text: "Settings" }]], 2)).toBeUndefined();
+		expect(seen.join(" ")).not.toContain("Settings");
+	});
+
 	test("separates visible form labels from answers, editor atoms, secrets, code and Eval results", () => {
 		const seen: string[] = [];
 		const t = new FrameTranslator(text => { seen.push(text); return KO[text]; });

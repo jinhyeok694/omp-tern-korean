@@ -174,7 +174,7 @@ function catalogCheck(): IsTranslation {
 
 // ─── Capture ───────────────────────────────────────────────────────────────
 
-// Reviewed against omp 19.5.1. Never submit a dynamically discovered command: unknown slashes can
+// Reviewed against omp 19.8.0. Never submit a dynamically discovered command: unknown slashes can
 // fall through to a model, and some real commands toggle settings, start work or call a model.
 const QUICK = ["hotkeys", "model", "agents", "login", "tree", "context", "usage", "perf"] as const;
 const FULL = [

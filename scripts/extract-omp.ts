@@ -31,6 +31,7 @@ const PACKAGES = ["pi-tui", "pi-coding-agent"] as const;
 
 /** Property names whose string values are shown to the user. */
 const UI_KEYS: Record<string, true> = {
+	"var:DISPLAY_NAME": true, // discovery providers in the extensions sidebar
 	label: true,
 	description: true,
 	title: true,
