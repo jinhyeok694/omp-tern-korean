@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"omp": "19.8.0",
+	"omp": "19.8.3",
 	"strings": [
 		{
 			"en": "!op read op://dev/github/token",
@@ -738,6 +738,16 @@
 			]
 		},
 		{
+			"en": "({0} config)",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/mcp-command-controller.ts"
+			],
+			"contexts": [
+				"var:scopeSuffix"
+			]
+		},
+		{
 			"en": "({0} conflict)",
 			"kind": "template",
 			"files": [
@@ -1433,6 +1443,16 @@
 			],
 			"contexts": [
 				"#hint()"
+			]
+		},
+		{
+			"en": "/btw is unavailable in a collab session: the host runs every turn.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"fail()"
 			]
 		},
 		{
@@ -4025,7 +4045,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#hint()"
+				"refuse()"
 			]
 		},
 		{
@@ -4035,7 +4055,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#hint()"
+				"refuse()"
 			]
 		},
 		{
@@ -4045,7 +4065,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#hint()"
+				"refuse()"
 			]
 		},
 		{
@@ -7296,6 +7316,16 @@
 			]
 		},
 		{
+			"en": "Aside could not steer the agent: {0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"#error()"
+			]
+		},
+		{
 			"en": "Ask",
 			"kind": "exact",
 			"files": [
@@ -7952,6 +7982,7 @@
 				"pi-coding-agent/src/config/service-tier.ts",
 				"pi-coding-agent/src/disasm/settings.ts",
 				"pi-coding-agent/src/export/ttsr-settings.ts",
+				"pi-coding-agent/src/live/settings.ts",
 				"pi-coding-agent/src/mnemopi/settings.ts",
 				"pi-coding-agent/src/modes/settings.ts",
 				"pi-coding-agent/src/session/context-settings.ts",
@@ -8654,6 +8685,16 @@
 			]
 		},
 		{
+			"en": "Back in the editor",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"editor"
+			]
+		},
+		{
 			"en": "Back to Main",
 			"kind": "exact",
 			"files": [
@@ -8957,7 +8998,7 @@
 			]
 		},
 		{
-			"en": "Base URL of an OpenAI Realtime WebRTC-compatible server (e.g. http://127.0.0.1:8080/v1) used for live voice instead of Codex; empty uses Codex",
+			"en": "Base URL of an OpenAI Realtime WebRTC-compatible server (e.g. http://127.0.0.1:8080/v1) used for live voice instead of Codex or Stencil Cloud; empty uses live.provider",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/live/settings.ts"
@@ -10653,7 +10694,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#error()"
+				"fail()"
 			]
 		},
 		{
@@ -12172,6 +12213,7 @@
 			"en": "Codex",
 			"kind": "exact",
 			"files": [
+				"pi-coding-agent/src/live/settings.ts",
 				"pi-coding-agent/src/modes/foreign-config-migration.ts"
 			],
 			"contexts": [
@@ -12286,6 +12328,16 @@
 			],
 			"contexts": [
 				"emitNotice()"
+			]
+		},
+		{
+			"en": "Codex with an OpenAI Codex login, else Stencil Cloud with a Stencil account",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -14792,16 +14844,6 @@
 			]
 		},
 		{
-			"en": "Could not save the local handoff; the session has not been changed.",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-lifecycle.ts"
-			],
-			"contexts": [
-				"Error()"
-			]
-		},
-		{
 			"en": "Could not set the {0} icon: {1}",
 			"kind": "template",
 			"files": [
@@ -16234,6 +16276,16 @@
 			],
 			"contexts": [
 				"return"
+			]
+		},
+		{
+			"en": "Delta Tunnel",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/session/settings.ts"
+			],
+			"contexts": [
+				"label"
 			]
 		},
 		{
@@ -19531,16 +19583,6 @@
 			]
 		},
 		{
-			"en": "Execute edit payloads the model emits as plain text by converting them into edit tool calls",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/edit/settings.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
 			"en": "Execution",
 			"kind": "exact",
 			"files": [
@@ -19607,9 +19649,11 @@
 			"en": "Exit goal mode first.",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/modes/interactive-mode.ts"
+				"pi-coding-agent/src/modes/interactive-mode.ts",
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
 			"contexts": [
+				"return",
 				"showWarning()"
 			]
 		},
@@ -19865,7 +19909,7 @@
 			]
 		},
 		{
-			"en": "Expose each MCP server as an eval global (github.create_issue(...)) instead of top-level tools or tool commands",
+			"en": "Expose each MCP server as an eval global (github.create_issue(...)) instead of top-level tools or tool commands; servers over the namespace threshold get a namespace regardless",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/mcp/settings.ts"
@@ -22487,6 +22531,16 @@
 			]
 		},
 		{
+			"en": "For models that write tool calls as text, run edit payloads the model writes as plain text by converting them into edit tool calls. Follows Run Tool Calls Written As Text, and shares its warning",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/edit/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Force Remove",
 			"kind": "exact",
 			"files": [
@@ -23218,6 +23272,26 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "GPT-Live through Stencil Cloud, billed to your omp pass",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "GPT-Live through your OpenAI Codex (ChatGPT) login",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -29621,6 +29695,16 @@
 			]
 		},
 		{
+			"en": "Live Provider",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Live Sleep Prevention",
 			"kind": "exact",
 			"files": [
@@ -31059,6 +31143,16 @@
 		},
 		{
 			"en": "MCP Markdown Results",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/mcp/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
+			"en": "MCP Namespace Threshold",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/mcp/settings.ts"
@@ -32981,6 +33075,16 @@
 			"contexts": [
 				"message",
 				"text"
+			]
+		},
+		{
+			"en": "Message not sent{0} · back in the editor",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"#hint()"
 			]
 		},
 		{
@@ -35633,7 +35737,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#error()"
+				"fail()"
 			]
 		},
 		{
@@ -38609,6 +38713,16 @@
 			]
 		},
 		{
+			"en": "Not passed to the agent",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"t"
+			]
+		},
+		{
 			"en": "Not plotted: {0}",
 			"kind": "template",
 			"files": [
@@ -40931,6 +41045,16 @@
 			]
 		},
 		{
+			"en": "Passed to the agent",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"t"
+			]
+		},
+		{
 			"en": "Passed to {0}, separated by spaces. omp tries the connection next.",
 			"kind": "template",
 			"files": [
@@ -40938,6 +41062,16 @@
 			],
 			"contexts": [
 				"lead"
+			]
+		},
+		{
+			"en": "Passing to the agent…",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"t"
 			]
 		},
 		{
@@ -42107,9 +42241,11 @@
 			"en": "Plan mode is disabled. Enable it in settings (plan.enabled).",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/modes/interactive-mode.ts"
+				"pi-coding-agent/src/modes/interactive-mode.ts",
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
 			"contexts": [
+				"return",
 				"showWarning()"
 			]
 		},
@@ -42125,13 +42261,55 @@
 			]
 		},
 		{
+			"en": "Plan mode is not available in this mode.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"usage()"
+			]
+		},
+		{
 			"en": "Plan mode is unavailable in a --no-tools session.",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/modes/interactive-mode.ts"
+				"pi-coding-agent/src/modes/interactive-mode.ts",
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
 			],
 			"contexts": [
+				"return",
 				"showWarning()"
+			]
+		},
+		{
+			"en": "Plan mode is unavailable in a --plan-yolo session.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"var:PLAN_YOLO_REFUSAL"
+			]
+		},
+		{
+			"en": "Plan mode off.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"output()"
+			]
+		},
+		{
+			"en": "Plan mode on.",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-modes.ts"
+			],
+			"contexts": [
+				"output()"
 			]
 		},
 		{
@@ -42704,7 +42882,7 @@
 			]
 		},
 		{
-			"en": "Preferred fallback order for idle compaction; prefix-free methods (spotlight, shake, smolscan, snapcompact) defer to cold resumption while warm-prefix methods (remote, handoff, soft) run on the idle timer",
+			"en": "Preferred fallback order for idle compaction; prefix-free methods (such as shake, smolscan, snapcompact) defer to cold resumption while warm-prefix methods (remote, handoff, soft) run on the idle timer",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/context-settings.ts"
@@ -42759,6 +42937,16 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "Present an MCP server with more than this many tools as one namespace — an eval global and an mcp-<server> bash command — grouping its tools by shared name prefixes (auth_*, cloud_*); 0 disables",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/mcp/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -45474,6 +45662,16 @@
 			]
 		},
 		{
+			"en": "Recover tool calls a model writes as text instead of calling the tool: DeepSeek, Kimi K2 and Qwen-on-Ollama calls, tool calling for models without tool support (see Tool Calling Mode), and edit payloads written in a reply. Warning: this recovery is not sound. A call the model repeats from a file, a web page or an image cannot always be told from one it meant, and may run. Turn it off to have such calls reported as failed instead; only the models above are affected",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/session/context-settings.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
 			"en": "Recursive copy",
 			"kind": "exact",
 			"files": [
@@ -45695,7 +45893,7 @@
 			]
 		},
 		{
-			"en": "Refresh the last request's prompt-cache entry shortly before it expires (Anthropic max_tokens 0 pre-warm, else a one-token replay)",
+			"en": "Refresh the last request's prompt-cache entry shortly before it expires (Anthropic max_tokens 0 pre-warm, else a capped replay)",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
@@ -48709,6 +48907,16 @@
 			]
 		},
 		{
+			"en": "Run Tool Calls Written As Text",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/session/context-settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Run Watch",
 			"kind": "exact",
 			"files": [
@@ -49294,6 +49502,16 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "SVG figure · `/copy` for source",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/messages/assistant-message.tsx"
+			],
+			"contexts": [
+				"markdown()"
 			]
 		},
 		{
@@ -51261,7 +51479,7 @@
 			]
 		},
 		{
-			"en": "Send omp pass requests over one WebSocket per session, uploading only what changed since the previous request; falls back to HTTP when the server refuses it",
+			"en": "Send omp pass and auth-gateway requests over one WebSocket per session, uploading only what changed since the previous request; falls back to HTTP when the server refuses it",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/session/settings.ts"
@@ -51384,6 +51602,16 @@
 			],
 			"contexts": [
 				"text"
+			]
+		},
+		{
+			"en": "Sent to the agent as you wrote it",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"agent"
 			]
 		},
 		{
@@ -51794,6 +52022,16 @@
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "Service that runs live voice calls; live.endpoint overrides it",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -52665,7 +52903,7 @@
 			]
 		},
 		{
-			"en": "Shape tool output and rank find results with Stencil Spotlight, and log each shaped result to the session",
+			"en": "Shape tool output, rank find results, and compact context with Stencil Spotlight, logging each shaped result to the session. Off, nothing calls Spotlight",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/spotlight/settings.ts"
@@ -55670,16 +55908,6 @@
 			]
 		},
 		{
-			"en": "Start Codex-backed realtime voice mode",
-			"kind": "exact",
-			"files": [
-				"pi-coding-agent/src/slash-commands/builtin-control.ts"
-			],
-			"contexts": [
-				"description"
-			]
-		},
-		{
 			"en": "Start a new session",
 			"kind": "exact",
 			"files": [
@@ -55821,6 +56049,16 @@
 		},
 		{
 			"en": "Start or stop recording this screen to a replayable file (omp play)",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/slash-commands/builtin-control.ts"
+			],
+			"contexts": [
+				"description"
+			]
+		},
+		{
+			"en": "Start realtime voice mode (Codex or Stencil Cloud)",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/slash-commands/builtin-control.ts"
@@ -56150,6 +56388,16 @@
 			]
 		},
 		{
+			"en": "Steering Target",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"label"
+			]
+		},
+		{
 			"en": "Steering and follow-ups already queued send after you resume.",
 			"kind": "exact",
 			"files": [
@@ -56170,13 +56418,23 @@
 			]
 		},
 		{
-			"en": "Stencil Delta Tunnel",
+			"en": "Stencil Cloud",
 			"kind": "exact",
 			"files": [
-				"pi-coding-agent/src/session/settings.ts"
+				"pi-coding-agent/src/live/settings.ts"
 			],
 			"contexts": [
 				"label"
+			]
+		},
+		{
+			"en": "Stencil live started a session without an SDP answer",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/live/public-protocol.ts"
+			],
+			"contexts": [
+				"message"
 			]
 		},
 		{
@@ -58369,6 +58627,26 @@
 			]
 		},
 		{
+			"en": "The agent finished: sent it {0}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"showStatus()"
+			]
+		},
+		{
+			"en": "The agent stopped: {0} went back to the editor",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"showStatus()"
+			]
+		},
+		{
 			"en": "The agent's own completion estimate: {0}%",
 			"kind": "template",
 			"files": [
@@ -59581,7 +59859,7 @@
 				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
 			],
 			"contexts": [
-				"#hint()"
+				"refuse()"
 			]
 		},
 		{
@@ -64736,7 +65014,7 @@
 			]
 		},
 		{
-			"en": "Voice of realtime voice sessions, by id or name; empty uses the voice selected in your ChatGPT account. A custom live endpoint may take other names (set in config)",
+			"en": "Voice of realtime voice sessions, by id or name; empty uses the voice selected in your ChatGPT account (Stencil Cloud: marin). Stencil Cloud and a custom live endpoint take other names (set in config)",
 			"kind": "exact",
 			"files": [
 				"pi-coding-agent/src/live/settings.ts"
@@ -65284,6 +65562,16 @@
 			],
 			"contexts": [
 				"line"
+			]
+		},
+		{
+			"en": "What Enter does while the agent works: steer sends the message to the agent; aside answers it right away in the agent's voice, from one side conversation per run, and steers the agent only with requests it must act on",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/settings.ts"
+			],
+			"contexts": [
+				"description"
 			]
 		},
 		{
@@ -68147,6 +68435,16 @@
 			],
 			"contexts": [
 				"description"
+			]
+		},
+		{
+			"en": "btw → main",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/ui/transcript/btw-aside.tsx"
+			],
+			"contexts": [
+				"t"
 			]
 		},
 		{
@@ -76552,6 +76850,16 @@
 			]
 		},
 		{
+			"en": "your message",
+			"kind": "exact",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"var:what"
+			]
+		},
+		{
 			"en": "your peak hour",
 			"kind": "exact",
 			"files": [
@@ -76579,6 +76887,16 @@
 			],
 			"contexts": [
 				"var:scope"
+			]
+		},
+		{
+			"en": "your {0} messages",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/controllers/btw-controller.ts"
+			],
+			"contexts": [
+				"var:what"
 			]
 		},
 		{
@@ -76861,16 +77179,6 @@
 			],
 			"contexts": [
 				"var:label"
-			]
-		},
-		{
-			"en": "{0} ({1}) per M",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
-			],
-			"contexts": [
-				"return"
 			]
 		},
 		{
@@ -79479,6 +79787,26 @@
 			]
 		},
 		{
+			"en": "{0} per M (included)",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
+			"en": "{0} per M{1}",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
+			],
+			"contexts": [
+				"return"
+			]
+		},
+		{
 			"en": "{0} per day. You don't wait for wrong answers.{1}",
 			"kind": "template",
 			"files": [
@@ -80242,6 +80570,16 @@
 			],
 			"contexts": [
 				"summary"
+			]
+		},
+		{
+			"en": "{0} started a session without an SDP answer",
+			"kind": "template",
+			"files": [
+				"pi-coding-agent/src/live/public-protocol.ts"
+			],
+			"contexts": [
+				"message"
 			]
 		},
 		{
@@ -82545,16 +82883,6 @@
 			],
 			"contexts": [
 				"var:full"
-			]
-		},
-		{
-			"en": "{0}× from {1}",
-			"kind": "template",
-			"files": [
-				"pi-coding-agent/src/modes/view-model/overlays/model-browser.ts"
-			],
-			"contexts": [
-				"return"
 			]
 		},
 		{
